@@ -14,13 +14,15 @@ interface PaidOnFieldProps {
   today: string
   /** Called with the chosen day (YYYY-MM-DD), or '' while "Outra" is incomplete. */
   onChange: (day: string) => void
+  /** What the day is: "Pago em" (default), "Quando" ("Somar", item 76). */
+  label?: string
 }
 
 /**
  * "Pago em" in one line (improvement 7): Hoje (default) / Ontem / Outra —
  * "Outra" turns into a DD/MM/AAAA field (calendar on its icon), never in the future.
  */
-export function PaidOnField({ today, onChange }: PaidOnFieldProps) {
+export function PaidOnField({ today, onChange, label = 'Pago em' }: PaidOnFieldProps) {
   const [mode, setMode] = useState<Mode>('today')
   const [other, setOther] = useState(() => addDays(today, -2))
   const date = mode === 'today' ? today : mode === 'yesterday' ? addDays(today, -1) : other
@@ -29,9 +31,9 @@ export function PaidOnField({ today, onChange }: PaidOnFieldProps) {
     onChange(d)
   }
   return (
-    <div className="lt-date-row" role="group" aria-label="Data do pagamento">
+    <div className="lt-date-row" role="group" aria-label={label === 'Pago em' ? 'Data do pagamento' : label}>
       <div style={{ minWidth: 0 }}>
-        <div className="lt-date-k">Pago em</div>
+        <div className="lt-date-k">{label}</div>
         <div className="lt-date-v">{date ? fmtTitle(date) : '—'}</div>
       </div>
       <div className="lt-date-chips">

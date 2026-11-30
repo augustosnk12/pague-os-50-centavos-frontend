@@ -1,5 +1,5 @@
 import { api } from '../lib/axios'
-import type { Debt, DebtType } from '../types/debt'
+import type { Debt, DebtAdjustment, DebtType } from '../types/debt'
 import type { Installment } from '../types/installment'
 
 export interface CreateDebtPayload {
@@ -13,6 +13,10 @@ export interface CreateDebtPayload {
   recurrence?: { type: 'MONTHLY'; occurrences: number | null; endsAt: string | null } | null
   /** The user's day (YYYY-MM-DD), so the first monthly charge is generated on the right day. */
   today?: string
+  /** Item 76 (API V5, creditors only): no installments nor due date; PIX, CASH or CREDIT_CARD. */
+  openEnded?: boolean
+  /** With openEnded: what was already paid, in reais (becomes a payment). */
+  paidAmount?: number
 }
 
 export interface UpdateDebtPayload {
@@ -50,6 +54,11 @@ export const debtsApi = {
 
   /** "Desfazer" of a split: all its debts, or none if any has a payment (422). */
   deleteSplit: (splitId: string) => api.delete<{ deleted: number }>(`/debts/split/${splitId}`),
+
+  /** "Somar" (item 76): raises a debt without a due date. */
+  addAdjustment: (debtId: string, body: { amount: number; adjustedAt: string }) => api.post<DebtAdjustment>(`/debts/${debtId}/adjustments`, body),
+  /** "Desfazer" of "Somar" (409 when more than the new total was already paid). */
+  deleteAdjustment: (debtId: string, adjustmentId: string) => api.delete<{ deleted: number }>(`/debts/${debtId}/adjustments/${adjustmentId}`),
 
   create: (data: CreateDebtPayload) =>
     api.post<CreateDebtResponse>('/debts', data),

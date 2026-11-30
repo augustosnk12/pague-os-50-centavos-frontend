@@ -131,7 +131,7 @@ export function ReceiptSheet({ request, onClose }: ReceiptSheetProps) {
             ) : (
               <>
                 <div><dt>Referente a</dt><dd>{r.ref}</dd></div>
-                <div><dt>Parcela</dt><dd style={{ color: r.installment === 'Quitada' ? 'var(--paid)' : 'var(--partial)' }}>{r.installment}</dd></div>
+                {r.installment && <div><dt>Parcela</dt><dd style={{ color: r.installment === 'Quitada' ? 'var(--paid)' : 'var(--partial)' }}>{r.installment}</dd></div>}
               </>
             )}
             <div>

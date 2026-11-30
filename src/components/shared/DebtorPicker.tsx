@@ -15,15 +15,17 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 /** "Já deve R$ X · N em atraso" of the chosen debtor. */
 function Balance({ id }: { id: string }) {
   const { data } = useDebtsByDebtor(id)
+  const { t } = useSide()
   if (!data) return <span className="lt-dp-bal">&nbsp;</span>
   const today = localToday()
   const n = profileNumbers(data, today)
-  const late = data.flatMap((d) => d.installments).filter((i) => Number(i.amount) > Number(i.paidAmount) && i.dueDate.slice(0, 10) < today).length
+  // A debt without a due date (item 76) is never late.
+  const late = data.filter((d) => !d.openEnded).flatMap((d) => d.installments).filter((i) => Number(i.amount) > Number(i.paidAmount) && i.dueDate.slice(0, 10) < today).length
   return (
     <span className="lt-dp-bal">
       {n.owed > 0 ? (
         <>
-          Já deve <Amount value={n.owed / 100} />
+          {t('Já deve ')}<Amount value={n.owed / 100} />
           {late > 0 && <span style={{ color: 'var(--overdue)' }}> · {late} em atraso</span>}
         </>
       ) : (

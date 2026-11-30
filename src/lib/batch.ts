@@ -24,6 +24,8 @@ export function monthEnd(today: string): string {
 /** Every open installment of the debtor: overdue first, then by due day. */
 export function batchCandidates(debts: DebtWithInstallments[], today: string): BatchCandidate[] {
   return debts
+    // Debts without a due date (item 76) are paid down on their own ("Abater").
+    .filter((debt) => !debt.openEnded)
     .flatMap((debt) => debt.installments.map((inst) => ({ inst, debt, left: leftOf(inst), late: daysUntil(inst.dueDate, today) < 0 })))
     .filter((c) => c.left > 0)
     .sort((a, b) => {

@@ -47,7 +47,8 @@ export function DebtForm({ open, onClose, editing, onSave, onDelete, loading }: 
 
   const paid = paymentsOf(d)
   const monthly = d.recurrence === 'MONTHLY'
-  const choices = paid > 0 ? TYPES.filter((t) => t.type === d.type) : monthly ? TYPES.filter((t) => A_VISTA.includes(t.type)) : TYPES
+  // Without a due date (item 76): only how the money came (Pix, Dinheiro, Cartão), never installments.
+  const choices = paid > 0 ? TYPES.filter((t) => t.type === d.type) : d.openEnded ? TYPES.filter((t) => t.type !== 'PIX_INSTALLMENT') : monthly ? TYPES.filter((t) => A_VISTA.includes(t.type)) : TYPES
   const unchanged = (description.trim() || null) === (d.description || null) && type === d.type
 
   return (

@@ -184,7 +184,7 @@ export function DebtActionsSheet({ debt, debtorName, onClose, onPayoff, onPayoff
         key="payoff"
         icon="check"
         title={monthly ? 'Pagar o que está em aberto' : 'Quitar dívida'}
-        sub={monthly ? `Registrar ${fmtMoney(left / 100)} já cobrado; a recorrência continua` : `Registrar ${fmtMoney(left / 100)} de ${openN} ${openN === 1 ? 'parcela' : 'parcelas'} de uma vez`}
+        sub={monthly ? `Registrar ${fmtMoney(left / 100)} já cobrado; a recorrência continua` : d.openEnded ? `Abater os ${fmtMoney(left / 100)} que faltam de uma vez` : `Registrar ${fmtMoney(left / 100)} de ${openN} ${openN === 1 ? 'parcela' : 'parcelas'} de uma vez`}
         onClick={then(() => onPayoff(d))}
       />,
     )

@@ -32,6 +32,8 @@ export interface ReportPayment {
   debtDescription: string | null
   /** Newer API only: 'MONTHLY' for a recurring charge. */
   debtRecurrence?: 'MONTHLY' | null
+  /** Newer API only (item 76): the debt has no due date — the payment is an "abatimento". */
+  debtOpenEnded?: boolean
   debtorId: string
   debtorName: string
 }

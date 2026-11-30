@@ -294,7 +294,7 @@ export function ReceivablesPage() {
                       key={p.id}
                       label={`Comprovante: ${p.debtorName}, ${debt}, ${fmtMoney(p.amount)} em ${fmtList(p.paidAt)}`}
                       title={p.debtorName}
-                      sub={`${debt} · ${fmtList(p.paidAt)}`}
+                      sub={`${debt}${p.debtOpenEnded ? ' · abatimento' : ''} · ${fmtList(p.paidAt)}`}
                       amount={p.amount}
                       onClick={() => setReceipt({ debtorId: p.debtorId, paymentId: p.id })}
                     />

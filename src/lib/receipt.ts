@@ -14,6 +14,8 @@ export interface ReceiptDebt {
   id: string
   description: string | null
   recurrence?: 'MONTHLY' | null
+  /** Item 76: no due date — payments are "abatimentos", there are no installments to name. */
+  openEnded?: boolean
   installments: { id: string; number: number; amount: string; paidAmount: string; payments?: Payment[] }[]
 }
 
@@ -85,7 +87,7 @@ export function buildReceipt(
     }
     const days = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
     let items: ReceiptItem[] = days.map(([day, g]) => ({
-      ref: `${fmtList(day)} · ${g.numbers.size > 1 ? `${g.numbers.size} parcelas` : `parcela ${position(d, [...g.numbers][0])}`}`,
+      ref: `${fmtList(day)} · ${d.openEnded ? 'abatimento' : g.numbers.size > 1 ? `${g.numbers.size} parcelas` : `parcela ${position(d, [...g.numbers][0])}`}`,
       amount: money(g.cents),
     }))
     // More than 6 dates: the oldest ones in one line, the last 5 listed.
@@ -104,7 +106,7 @@ export function buildReceipt(
       date: `Quitada em ${longDate(last)}`,
       from,
       to,
-      ref: `${describe(d)} · ${n} ${n === 1 ? 'parcela' : 'parcelas'}`,
+      ref: d.openEnded ? `${describe(d)} · sem vencimento` : `${describe(d)} · ${n} ${n === 1 ? 'parcela' : 'parcelas'}`,
       items,
       balance: 'Quitada',
     }
@@ -149,8 +151,9 @@ export function buildReceipt(
     date: longDate(p.paidAt),
     from,
     to,
-    ref: `${describe(d)} · ${d.recurrence === 'MONTHLY' ? 'mensalidade' : `parcela ${position(d, i.number)}`}`,
-    installment: left(i) === 0 ? 'Quitada' : `Parcial · restam ${money(left(i))}`,
+    ref: `${describe(d)} · ${d.openEnded ? 'abatimento · sem vencimento' : d.recurrence === 'MONTHLY' ? 'mensalidade' : `parcela ${position(d, i.number)}`}`,
+    // Without a due date the one installment is the whole debt: the balance line already says it.
+    installment: d.openEnded ? undefined : left(i) === 0 ? 'Quitada' : `Parcial · restam ${money(left(i))}`,
     balance: owed === 0 ? 'Quitada' : money(owed),
   }
 }
@@ -190,7 +193,7 @@ export function receiptText(r: Receipt): string {
     '',
     `Recebi ${total} de ${r.from} em ${r.date}.`,
     `Referente a: ${r.ref}`,
-    `Parcela: ${r.installment}`,
+    ...(r.installment ? [`Parcela: ${r.installment}`] : []),
     `Saldo da dívida: ${r.balance}`,
     '',
     'Obrigado! 🙌',

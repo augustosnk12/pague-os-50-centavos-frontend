@@ -13,7 +13,7 @@ function rows(r: Receipt): [string, string][] {
   const base: [string, string][] = [['De', r.from], ['Para', r.to]]
   if (r.kind === 'payoff') return [...base, ['Dívida', r.ref ?? ''], ...(r.items ?? []).map((i) => [i.ref, i.amount] as [string, string]), ['Situação', '✓ Quitada']]
   if (r.kind === 'batch') return [...base, ...(r.items ?? []).map((i) => [`${i.ref} · ${i.status}`, i.amount] as [string, string]), ['Saldo em aberto', r.balance]]
-  return [...base, ['Referente a', r.ref ?? ''], ['Parcela', r.installment ?? ''], ['Saldo da dívida', r.balance === 'Quitada' ? '✓ Quitada' : r.balance]]
+  return [...base, ['Referente a', r.ref ?? ''], ...(r.installment ? [['Parcela', r.installment] as [string, string]] : []), ['Saldo da dívida', r.balance === 'Quitada' ? '✓ Quitada' : r.balance]]
 }
 
 const fit = (g: CanvasRenderingContext2D, text: string, max: number) => {

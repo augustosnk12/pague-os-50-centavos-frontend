@@ -66,8 +66,9 @@ export function monthLabel(month: string, currentYear: number): string {
   return y === currentYear ? cap : `${cap} ${String(y).slice(2)}`
 }
 
-/** "3/12", or "mensal" for a monthly charge. */
-export function paymentPosition(p: Pick<ReportPayment, 'installmentNumber' | 'installmentsCount' | 'debtRecurrence'>): string {
+/** "3/12", "mensal" for a monthly charge, "abatimento" without a due date (item 76). */
+export function paymentPosition(p: Pick<ReportPayment, 'installmentNumber' | 'installmentsCount' | 'debtRecurrence' | 'debtOpenEnded'>): string {
+  if (p.debtOpenEnded) return 'abatimento'
   return p.debtRecurrence === 'MONTHLY' ? 'mensal' : `${p.installmentNumber}/${p.installmentsCount}`
 }
 

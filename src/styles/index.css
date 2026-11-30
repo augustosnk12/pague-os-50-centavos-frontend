@@ -943,6 +943,7 @@ button.lt-wa-mini { cursor: pointer; padding: 0; }
 .lt-fab-t { display: block; font-weight: 800; font-size: 0.9375rem; }
 .lt-fab-s { display: block; font-weight: 600; font-size: 0.78125rem; color: var(--text-muted); margin-top: 1px; }
 .lt-pick-scroll { max-height: 60vh; overflow-y: auto; }
+.lt-pick-h { margin: 14px 4px 6px; font-size: 0.75rem; font-weight: 800; color: var(--primary); }
 
 /* ===== Acesso (S13) ===== */
 .lt-auth { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 20px; position: relative; overflow: hidden; }
@@ -1117,6 +1118,21 @@ button.lt-wa-mini { cursor: pointer; padding: 0; }
 .lt-dsec-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 2px 0; }
 .lt-dsec-foot > * { white-space: nowrap; }
 .lt-dsec-foot .lt-more-link { padding-top: 4px; }
+/* Debt without a due date (item 76). */
+.lt-osec-s { color: var(--primary); }
+.lt-osec-paid { padding: 0 4px; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.lt-osec-list { list-style: none; margin: 8px 0 0; padding: 4px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
+.lt-osec-row { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 0.8125rem; font-weight: 700; }
+.lt-osec-row + .lt-osec-row { border-top: 1px solid var(--border); }
+.lt-osec-ic { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--paid); }
+.lt-osec-row[data-kind="add"] .lt-osec-ic { background: var(--pending); }
+.lt-osec-t { flex: 1; min-width: 0; }
+.lt-osec-v { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--paid); white-space: nowrap; }
+.lt-osec-row[data-kind="add"] .lt-osec-v { color: var(--text); }
+.lt-osec-acts { display: flex; gap: 8px; }
+.lt-osec-pay { background: var(--primary-weak); color: var(--primary); border-color: transparent; }
+.lt-nd-oe-pv { margin: 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: 0.8125rem; font-weight: 600; line-height: 1.5; color: var(--text-muted); }
+.lt-nd-oe-pv b { color: var(--text); }
 .lt-payoff-v { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 
 /* Nothing open / paid-off list / timeline. */

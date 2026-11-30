@@ -147,6 +147,13 @@ const API_ERROR_MAP: Record<string, string> = {
   'Choose either an end date or a number of months': 'Escolha uma data final ou um número de meses.',
   'Debtor with this name already exists': 'Já existe um devedor com este nome.',
   // Item 75: until the R10 contract migration the API keeps one name per account across both sides.
+  // Debts without a due date (item 76).
+  'Debts without a due date are only for creditors': 'Dívida sem vencimento é só para quem você deve (Eu devo).',
+  'A debt without a due date is PIX, CASH or CREDIT_CARD': 'Na dívida sem vencimento, escolha Pix, Dinheiro ou Cartão de crédito.',
+  'A debt without a due date has no installments': 'Dívida sem vencimento não tem parcelas nem repetição.',
+  'What was already paid must be less than the total': 'O já pago precisa ser menor que o total.',
+  'Only a debt without a due date can be added to': 'Só dá para somar numa dívida sem vencimento.',
+  'More than that was already paid': 'Não dá para desfazer: já foi pago mais do que o total sem esse valor.',
   // Creditor's Pix key (item 75).
   'Only creditors have a Pix key': 'Só quem você deve (Eu devo) tem chave Pix no cadastro.',
   'Pix key type is required': 'Escolha o tipo da chave Pix.',
