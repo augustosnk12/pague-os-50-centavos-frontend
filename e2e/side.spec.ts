@@ -37,15 +37,13 @@ test('Me devem ↔ Eu devo: each side shows only its people, in its words and co
   await form.getByRole('button', { name: /Salvar credor/ }).click()
   await expect(page.getByRole('link', { name: /^Rafa Credor/ })).toBeVisible()
 
-  // Same name as someone of the other side: refused (until R10) and said in Portuguese.
+  // Same name as someone of the other side (R10, ui_v3_contract): accepted, once on each side.
   await page.getByRole('button', { name: 'Adicionar', exact: true }).click()
   await form.getByRole('textbox', { name: /Nome/ }).fill('Ana Devedora')
   await form.getByRole('button', { name: /Salvar credor/ }).click()
-  await expect(page.getByText(/^Esse nome já está no outro lado \(Me devem \/ Eu devo\)/).first()).toBeVisible()
-  await expect(page.getByText('Name already used on the other side')).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: /^Ana Devedora/ })).toBeVisible()
   const creditors = await session.api('GET', '/debtors?kind=CREDITOR')
-  expect(creditors.map((d: { name: string }) => d.name).sort()).toEqual(['Mãe Credora', 'Rafa Credor'])
+  expect(creditors.map((d: { name: string }) => d.name).sort()).toEqual(['Ana Devedora', 'Mãe Credora', 'Rafa Credor'])
 
   // Profile: no "Cobrar".
   await page.getByRole('link', { name: /^Mãe Credora/ }).click()

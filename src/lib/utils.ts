@@ -166,7 +166,6 @@ const API_ERROR_MAP: Record<string, string> = {
   'Invalid phone Pix key': 'Celular da chave Pix inválido.',
   'Invalid e-mail Pix key': 'E-mail da chave Pix inválido.',
   'Invalid random Pix key': 'Chave Pix aleatória inválida.',
-  'Name already used on the other side': 'Esse nome já está no outro lado (Me devem / Eu devo). Por enquanto, use um nome um pouco diferente, como “Rafael (geladeira)”.',
   'Debtor with this email already exists': 'Já existe um devedor com este e-mail.',
   'Name already in use by another debtor': 'Este nome já está em uso por outro devedor.',
   'Email already in use by another debtor': 'Este e-mail já está em uso por outro devedor.',

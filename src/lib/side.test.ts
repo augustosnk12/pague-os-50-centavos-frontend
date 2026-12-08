@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { readSide, sideText, storeSide } from './side'
 import { setApiKind, withSide } from './apiSide'
-import { translateApiError } from './utils'
 
 describe('"Eu devo" (item 75)', () => {
   afterEach(() => {
@@ -28,10 +27,6 @@ describe('"Eu devo" (item 75)', () => {
       expect(sideText(a, 'in')).toBe(a)
       expect(sideText(a, 'out')).toBe(b)
     }
-  })
-
-  it('a name already used on the other side is explained in Portuguese, with what to do', () => {
-    expect(translateApiError('Name already used on the other side')).toMatch(/^Esse nome já está no outro lado \(Me devem \/ Eu devo\)\. Por enquanto, use um nome um pouco diferente/)
   })
 
   it('the side is kept on this device; a new device (or blocked storage) opens in "Me devem"', () => {
