@@ -943,6 +943,31 @@ button.lt-wa-mini { cursor: pointer; padding: 0; }
 .lt-fab-t { display: block; font-weight: 800; font-size: 0.9375rem; }
 .lt-fab-s { display: block; font-weight: 600; font-size: 0.78125rem; color: var(--text-muted); margin-top: 1px; }
 .lt-pick-scroll { max-height: 60vh; overflow-y: auto; }
+/* Chamados (item 77). */
+.lt-tk-thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.lt-tk-msg { display: flex; flex-direction: column; gap: 4px; max-width: 88%; }
+.lt-tk-msg[data-mine] { align-self: flex-end; align-items: flex-end; }
+.lt-tk-meta { display: flex; gap: 8px; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.lt-tk-when { color: var(--text-faint); }
+.lt-tk-bub { padding: 10px 13px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); line-height: 1.5; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lt-tk-msg[data-mine] .lt-tk-bub { background: var(--primary-weak); border-color: transparent; }
+.lt-tk-tech { display: flex; gap: 5px; align-items: center; font-size: 0.75rem; font-weight: 700; color: var(--text-faint); }
+.lt-tk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 16px; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); overflow-wrap: anywhere; }
+.lt-tk-reply { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
+.lt-tk-text { width: 100%; min-height: 96px; resize: vertical; padding: 10px 12px; border-radius: var(--r-md); border: 1.5px solid var(--border-input); background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; line-height: 1.5; }
+.lt-tk-text:focus { outline: none; border-color: var(--primary); }
+.lt-tk-cmeta { display: flex; justify-content: space-between; gap: 10px; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); line-height: 1.5; }
+.lt-tk-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lt-tk-note { display: flex; gap: 8px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--pending-weak); color: var(--text); font-size: 0.8125rem; font-weight: 700; line-height: 1.5; }
+.lt-tk-note svg { flex-shrink: 0; margin-top: 2px; }
+.lt-tk-close { margin-top: 8px; background: transparent; color: var(--text-muted); }
+.lt-tk-subj { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lt-tk-subj > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-tk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+.lt-tk-line2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.lt-tk-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 12px 4px 4px; }
+.lt-tk-done p { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.lt-tk-done-ic { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--paid-weak); color: var(--paid); }
 .lt-pick-h { margin: 14px 4px 6px; font-size: 0.75rem; font-weight: 800; color: var(--primary); }
 
 /* ===== Acesso (S13) ===== */

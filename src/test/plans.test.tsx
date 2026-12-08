@@ -120,11 +120,18 @@ describe('Administração (melhoria 63)', () => {
     expect(await screen.findByRole('button', { name: 'Administração' })).toBeInTheDocument()
   })
 
-  it('tela do admin: abas Contas (padrão) e Planos; a aba fica na URL', async () => {
+  it('tela do admin: abas Chamados (padrão, item 77), Contas e Planos; a aba fica na URL', async () => {
     plan = free({ isAdmin: true })
     const user = userEvent.setup()
-    renderApp('/admin')
+    const { unmount } = renderApp('/admin')
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeInTheDocument()
+    const first = screen.getByRole('tablist', { name: 'Administração' })
+    expect(within(first).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+/g, '').trim())).toEqual(['Chamados', 'Contas', 'Planos'])
+    expect(within(first).getByRole('tab', { name: /Chamados/ })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('Nada por aqui')).toBeInTheDocument()
+    unmount()
+    renderApp('/admin?aba=contas')
+    await screen.findByRole('heading', { level: 1, name: 'Administração' })
     const tabs = screen.getByRole('tablist', { name: 'Administração' })
     expect(within(tabs).getByRole('tab', { name: /Contas/ })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByRole('button', { name: /^Augusto, augusto@email\.com, plano Grátis/ })).toBeInTheDocument()
@@ -151,7 +158,7 @@ describe('Administração (melhoria 63)', () => {
     get.mockImplementation((url: string, cfg?: { params?: { page?: number } }) =>
       Promise.resolve({ data: url === '/me/plan' ? plan : url === '/admin/lenders' ? page(cfg?.params?.page ?? 1) : fakeGet(url) }))
     const user = userEvent.setup()
-    renderApp('/admin')
+    renderApp('/admin?aba=contas')
     expect(await screen.findByText(/1–20 de 45/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Página anterior' })).toBeDisabled()
     // At the top, like Gmail: the pager comes before the list.

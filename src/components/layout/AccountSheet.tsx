@@ -9,6 +9,7 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { supportPix } from '../../lib/support'
 import { usePlan } from '../../hooks/plan/usePlan'
 import { useSide } from '../../contexts/SideContext'
+import { useNewReplies } from '../../hooks/tickets/useTickets'
 
 interface AccountSheetProps {
   open: boolean
@@ -27,6 +28,7 @@ export function AccountSheet({ open, onClose, onCalc }: AccountSheetProps) {
   const { theme, toggleTheme } = useTheme()
   const [supportOpen, setSupportOpen] = useState(false)
   const { data: plan } = usePlan()
+  const newReplies = useNewReplies()
   const { t } = useSide()
   const then = (fn: () => void) => () => {
     onClose()
@@ -58,6 +60,7 @@ export function AccountSheet({ open, onClose, onCalc }: AccountSheetProps) {
         <div className="lt-acts">
           <AccountItem icon="trend" title={t('Recebimentos')} onClick={then(() => navigate('/payments'))} />
           <AccountItem icon="gear" title="Configurações" onClick={then(() => navigate('/settings'))} />
+          <AccountItem icon="mail" title={newReplies ? `Fale comigo · ${newReplies} nova${newReplies > 1 ? 's' : ''}` : 'Fale comigo'} onClick={then(() => navigate('/fale-comigo'))} />
           {plan?.isAdmin && <AccountItem icon="shield" title="Administração" onClick={then(() => navigate('/admin'))} />}
           {/* Keeps the sheet open: the change is seen right away. */}
           <AccountItem icon={theme === 'dark' ? 'sun' : 'moon'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={toggleTheme} />

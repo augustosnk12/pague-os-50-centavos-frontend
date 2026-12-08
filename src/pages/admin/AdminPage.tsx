@@ -14,10 +14,12 @@ import { useAdminLenders, useAdminPlans, useAdminStats } from '../../hooks/admin
 import type { AdminLender, AdminPlan, LenderQuery, LenderStatus, UsageItem } from '../../api/plan.api'
 import { fmtCount } from '../../lib/planLimits'
 import { PlanSheet, LenderSheet } from './AdminSheets'
+import { AdminTicketsTab } from './AdminTickets'
+import { useAdminTickets } from '../../hooks/tickets/useTickets'
 
 const PAGE_SIZE = 20
 const NEAR = 0.8
-type Tab = 'contas' | 'planos'
+type Tab = 'chamados' | 'contas' | 'planos'
 type Tone = 'full' | 'near' | undefined
 
 const toneOf = (u: UsageItem): Tone =>
@@ -66,13 +68,16 @@ function NotFound() {
 export function AdminPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('aba') === 'planos' ? 'planos' : 'contas'
-  const setTab = (t: Tab) => setParams(t === 'planos' ? { aba: 'planos' } : {}, { replace: true })
+  // Item 77: Chamados first (the default), then Contas and Planos.
+  const aba = params.get('aba')
+  const tab: Tab = aba === 'planos' ? 'planos' : aba === 'contas' ? 'contas' : 'chamados'
+  const setTab = (t: Tab) => setParams(t === 'chamados' ? {} : { aba: t }, { replace: true })
 
   const me = usePlan()
   const isAdmin = !!me.data?.isAdmin
   const plans = useAdminPlans(isAdmin)
   const stats = useAdminStats(isAdmin)
+  const tickets = useAdminTickets('WAITING', isAdmin)
   const [planSheet, setPlanSheet] = useState<AdminPlan | 'new' | null>(null)
 
   if (me.isLoading) return <main className="lt-page" aria-busy="true" />
@@ -103,6 +108,7 @@ export function AdminPage() {
           value={tab}
           onChange={setTab}
           items={[
+            { id: 'chamados', label: 'Chamados', count: tickets.data?.counts.WAITING ?? null },
             { id: 'contas', label: 'Contas', count: s?.lenders ?? null },
             { id: 'planos', label: 'Planos', count: plans.data?.length ?? null },
           ]}
@@ -110,7 +116,9 @@ export function AdminPage() {
       </div>
 
       <div id="adm-panel" role="tabpanel" aria-labelledby={`adm-tab-${tab}`} style={{ marginTop: 14 }}>
-        {tab === 'contas' ? (
+        {tab === 'chamados' ? (
+          <AdminTicketsTab />
+        ) : tab === 'contas' ? (
           <LendersTab plans={plans.data ?? []} />
         ) : (
           <PlansTab plans={plans.data} isError={plans.isError} retrying={plans.isFetching} onRetry={() => void plans.refetch()} onOpen={setPlanSheet} />

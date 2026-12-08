@@ -147,6 +147,10 @@ const API_ERROR_MAP: Record<string, string> = {
   'Choose either an end date or a number of months': 'Escolha uma data final ou um número de meses.',
   'Debtor with this name already exists': 'Já existe um devedor com este nome.',
   // Item 75: until the R10 contract migration the API keeps one name per account across both sides.
+  // Chamados (item 77).
+  'Too many tickets today': 'Você já abriu 3 chamados hoje, o limite por dia. Amanhã você pode abrir outro; até lá, responda num chamado que já existe.',
+  'Too many replies today': 'Você já enviou 20 respostas hoje, o limite por dia. Amanhã você pode responder de novo.',
+  'Ticket not found': 'Chamado não encontrado.',
   // Debts without a due date (item 76).
   'Debts without a due date are only for creditors': 'Dívida sem vencimento é só para quem você deve (Eu devo).',
   'A debt without a due date is PIX, CASH or CREDIT_CARD': 'Na dívida sem vencimento, escolha Pix, Dinheiro ou Cartão de crédito.',

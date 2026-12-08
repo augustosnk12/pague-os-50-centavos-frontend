@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { useGuardedNavigate } from '../../hooks/useGuardedNavigate'
 import { useNewDebt } from '../../hooks/useNewDebt'
+import { useNewReplies } from '../../hooks/tickets/useTickets'
 import { scrollTopIfActive } from '../../lib/scroll'
 import { preloadRoute } from '../../router/routes'
 import { Logo } from './Logo'
@@ -27,6 +28,7 @@ const SCROLL_SLACK = 6
 function UserMenu({ onCalc }: { onCalc: () => void }) {
   const navigate = useGuardedNavigate()
   const { data: plan } = usePlan()
+  const newReplies = useNewReplies()
   const [supportOpen, setSupportOpen] = useState(false)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -146,6 +148,11 @@ function UserMenu({ onCalc }: { onCalc: () => void }) {
           {item('settings', 'gear', 'Configurações', () => {
             close(false)
             navigate('/settings')
+          })}
+
+          {item('tickets', 'mail', newReplies ? `Fale comigo · ${newReplies} nova${newReplies > 1 ? 's' : ''}` : 'Fale comigo', () => {
+            close(false)
+            navigate('/fale-comigo')
           })}
 
           {plan?.isAdmin && item('admin', 'shield', 'Administração', () => {

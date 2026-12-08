@@ -24,6 +24,7 @@ import { preloadRoute } from '../../router/routes'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { ListGroup, SectionHeader } from '../../components/ui/ListGroup'
 import { NavRow } from '../../components/ui/ListRow'
+import { useNewReplies } from '../../hooks/tickets/useTickets'
 import { Segmented } from '../../components/ui/Segmented'
 import { PlanSection } from './PlanSection'
 import { ChargeMessageSection } from './ChargeMessageSection'
@@ -148,6 +149,7 @@ export function SettingsPage() {
   const { showToast } = useToast()
   const settings = useSettings()
   const { data: plan } = usePlan()
+  const newReplies = useNewReplies()
   const update = useUpdateSettings()
   const [calcOpen, setCalcOpen] = useState(false)
   const { side, t } = useSide()
@@ -273,6 +275,14 @@ export function SettingsPage() {
 
       <SectionHeader variant="plain">Mais</SectionHeader>
       <ListGroup>
+        <NavRow
+          icon="mail"
+          title={newReplies ? `Fale comigo · ${newReplies} nova${newReplies > 1 ? 's' : ''}` : 'Fale comigo'}
+          sub="Sugestões, erros e dúvidas · seus chamados"
+          label={newReplies ? `Fale comigo, ${newReplies} resposta${newReplies > 1 ? 's' : ''} nova${newReplies > 1 ? 's' : ''}` : 'Fale comigo'}
+          onClick={() => navigate('/fale-comigo')}
+          onPointerEnter={() => preloadRoute('/fale-comigo')}
+        />
         {supportPix() && (
           <NavRow
             icon="coffee"

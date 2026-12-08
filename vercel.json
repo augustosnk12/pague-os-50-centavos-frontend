@@ -13,11 +13,14 @@
     { "source": "/installments", "destination": "/app.html" },
     { "source": "/settings", "destination": "/app.html" },
     { "source": "/payments", "destination": "/app.html" },
-    { "source": "/admin", "destination": "/app.html" }
+    { "source": "/admin", "destination": "/app.html" },
+    { "source": "/admin/chamados/:numero", "destination": "/app.html" },
+    { "source": "/fale-comigo", "destination": "/app.html" },
+    { "source": "/fale-comigo/:numero", "destination": "/app.html" }
   ],
   "headers": [
     {
-      "source": "/(login|register|auth/.*|dashboard|debtors|debtors/.*|debts/.*|installments|settings|payments|admin|app\\.html)",
+      "source": "/(login|register|auth/.*|dashboard|debtors|debtors/.*|debts/.*|installments|settings|payments|admin|admin/.*|fale-comigo|fale-comigo/.*|app\\.html)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ]
