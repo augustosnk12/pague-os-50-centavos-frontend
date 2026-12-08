@@ -59,6 +59,9 @@ export const APP_ROUTES = [
   '/settings',
   '/payments',
   '/admin',
+  '/admin/chamados/:numero',
+  '/fale-comigo',
+  '/fale-comigo/:numero',
 ]
 
 /** True when `path` is one of the app routes (":id" matches one segment). */
@@ -67,7 +70,7 @@ export function isAppRoute(path: string): boolean {
 }
 
 /** Path prefixes blocked in robots.txt (private screens and sign-in links). */
-export const ROBOTS_DISALLOW = ['/dashboard', '/debtors', '/debts', '/installments', '/settings', '/payments', '/admin', '/auth']
+export const ROBOTS_DISALLOW = ['/dashboard', '/debtors', '/debts', '/installments', '/settings', '/payments', '/admin', '/auth', '/fale-comigo']
 
 /** Public site address without the trailing slash, e.g. https://example.com ('' when not set). */
 export const siteUrl = (raw: string | undefined) => (raw ?? '').trim().replace(/\/+$/, '')

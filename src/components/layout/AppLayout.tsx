@@ -1,5 +1,8 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import { noteScreen } from '../../lib/recentScreens'
+import { useGuardedNavigate } from '../../hooks/useGuardedNavigate'
+import { useNewDebt } from '../../hooks/useNewDebt'
 import { Header } from './Header'
 import { BottomTabs } from './BottomTabs'
 import { Modal } from '../ui/Modal'
@@ -27,8 +30,12 @@ export function AppLayout({ children }: AppLayoutProps) {
     setRegisterLoaded(true)
     setRegisterOpen(true)
   }
-  const navigate = useNavigate()
+  const navigate = useGuardedNavigate()
+  const newDebt = useNewDebt()
   useRouteAnnouncer()
+  // Item 77: the screens before "Fale comigo", for the technical details of a bug report.
+  const { pathname } = useLocation()
+  useEffect(() => noteScreen(pathname), [pathname])
 
   // Improvement 28. On phones there is no header search: "/" and Ctrl K go to the
   // search of Devedores, which also finds debts (improvement 21).
@@ -38,7 +45,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       else navigate('/debtors?busca=1')
     },
     onRegister: openRegister,
-    onNewDebt: () => navigate('/debts/new'),
+    onNewDebt: newDebt,
   })
 
   // Improvement 5: overdue from EVERY month, derived from the dates by the API.

@@ -20,6 +20,8 @@ interface ButtonProps {
   title?: string
   /** Announced shortcut (improvement 28), e.g. "Alt+N". */
   shortcut?: string
+  /** Looks unavailable but stays focusable and clickable (the reason is said elsewhere). */
+  'aria-disabled'?: boolean
 }
 
 const VARIANTS: Record<ButtonVariant, CSSProperties> = {
@@ -40,7 +42,7 @@ const HOVER_VARIANTS: Record<ButtonVariant, CSSProperties> = {
   paid: {},
 }
 
-export function Button({ children, variant = 'primary', size = 'md', icon, iconRight, full, onClick, disabled, type, style, className, title, shortcut }: ButtonProps) {
+export function Button({ children, variant = 'primary', size = 'md', icon, iconRight, full, onClick, disabled, type, style, className, title, shortcut, 'aria-disabled': ariaDisabled }: ButtonProps) {
   const [hover, setHover] = useState(false)
 
   const base: CSSProperties = {
@@ -57,7 +59,7 @@ export function Button({ children, variant = 'primary', size = 'md', icon, iconR
     padding: size === 'lg' ? '15px 22px' : size === 'sm' ? '8px 13px' : '12px 18px',
     width: full ? '100%' : 'auto',
     transition: 'transform .12s ease, background .18s ease, box-shadow .2s ease, border-color .18s',
-    opacity: disabled ? 0.55 : 1,
+    opacity: disabled || ariaDisabled ? 0.55 : 1,
     whiteSpace: 'nowrap',
   }
 
@@ -71,6 +73,7 @@ export function Button({ children, variant = 'primary', size = 'md', icon, iconR
       className={className}
       title={title}
       aria-keyshortcuts={shortcut}
+      aria-disabled={ariaDisabled || undefined}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onMouseDown={(e) => { if (!disabled) e.currentTarget.style.transform = 'scale(0.97)' }}

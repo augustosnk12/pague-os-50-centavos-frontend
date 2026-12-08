@@ -16,7 +16,8 @@ export const leftOf = (i: Pick<Installment, 'amount' | 'paidAmount'>) => Math.ma
 const isLate = (i: Installment, today: string) => leftOf(i) > 0 && daysUntil(i.dueDate, today) < 0
 
 export const debtLeft = (d: DebtWithInstallments) => d.installments.reduce((s, i) => s + leftOf(i), 0)
-export const debtLate = (d: DebtWithInstallments, today: string) => d.installments.some((i) => isLate(i, today))
+/** A debt without a due date (item 76) is never late: its one installment's date means nothing. */
+export const debtLate = (d: DebtWithInstallments, today: string) => !d.openEnded && d.installments.some((i) => isLate(i, today))
 export const openInstallments = (d: DebtWithInstallments) =>
   [...d.installments].filter((i) => leftOf(i) > 0).sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.number - b.number))
 
@@ -36,7 +37,9 @@ export interface ProfileNumbers {
 }
 
 export function profileNumbers(debts: DebtWithInstallments[], today: string): ProfileNumbers {
-  const all = debts.flatMap((d) => d.installments)
+  const every = debts.flatMap((d) => d.installments)
+  // Debts without a due date (item 76) count in what is owed and paid, never in dates.
+  const all = debts.filter((d) => !d.openEnded).flatMap((d) => d.installments)
   const open = all.filter((i) => leftOf(i) > 0)
   const paid = all.filter((i) => leftOf(i) === 0)
   const lastPay = (i: Installment) => (i.payments ?? []).map((p) => p.paidAt.slice(0, 10)).sort().pop()
@@ -46,10 +49,10 @@ export function profileNumbers(debts: DebtWithInstallments[], today: string): Pr
   })
   const next = open.filter((i) => !isLate(i, today)).map((i) => i.dueDate.slice(0, 10)).sort()[0] ?? null
   return {
-    owed: open.reduce((s, i) => s + leftOf(i), 0),
+    owed: every.reduce((s, i) => s + leftOf(i), 0),
     late: open.filter((i) => isLate(i, today)).reduce((s, i) => s + leftOf(i), 0),
     next,
-    received: all.reduce((s, i) => s + cents(i.paidAmount), 0),
+    received: every.reduce((s, i) => s + cents(i.paidAmount), 0),
     onTime: paid.length ? punctual.length / paid.length : null,
     paidCount: paid.length,
     count: all.length,
@@ -80,7 +83,7 @@ export function paymentTimeline(debts: DebtWithInstallments[]): TimelineEntry[] 
           payment,
           installment,
           debt,
-          daysLate: Math.max(0, -daysUntil(installment.dueDate, payment.paidAt.slice(0, 10))),
+          daysLate: debt.openEnded ? 0 : Math.max(0, -daysUntil(installment.dueDate, payment.paidAt.slice(0, 10))),
         })),
       ),
     )

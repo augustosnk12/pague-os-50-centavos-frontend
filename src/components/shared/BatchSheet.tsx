@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
+import { Amount } from '../ui/Amount'
 import { IconButton } from '../ui/IconButton'
 import { PaidOnField } from './PaidOnField'
 import { ReceiptSheet } from './ReceiptSheet'
@@ -18,6 +19,7 @@ import { getApiError } from '../../lib/api'
 import { translateApiError } from '../../lib/utils'
 import { failedSave } from '../../lib/saveError'
 import type { ReceiptRequest } from '../../lib/receipt'
+import { useSide } from '../../contexts/SideContext'
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -27,6 +29,8 @@ interface BatchSheetProps {
   debtorId: string | null
   /** Installment that must start selected (opened from its payment sheet). */
   preselect?: string | null
+  /** Exactly these selected instead of "this month" ("Pagar com Pix · Já paguei"). */
+  select?: string[] | null
   onClose: () => void
 }
 
@@ -37,7 +41,8 @@ interface BatchSheetProps {
  * can be edited (less = oldest first, the last one reached stays partial).
  * One batch (API B7): "Desfazer" undoes it all, and one receipt lists them.
  */
-export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
+export function BatchSheet({ debtorId, preselect, select, onClose }: BatchSheetProps) {
+  const { t } = useSide()
   const today = localToday()
   const { showToast } = useToast()
   const batch = usePaymentBatch()
@@ -65,13 +70,14 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
   const candidates = debts ? batchCandidates(debts, today) : []
   // Fresh state each time it opens: this month (and the installment it came from) selected.
   if (debtorId && debts && !ready) {
-    const ids = new Set(candidates.filter((c) => dueThisMonth(c, today)).map((c) => c.inst.id))
+    const chosen = select?.length ? candidates.filter((c) => select.includes(c.inst.id)) : null
+    const ids = new Set((chosen ?? candidates.filter((c) => dueThisMonth(c, today))).map((c) => c.inst.id))
     const from = candidates.find((c) => c.inst.id === preselect)
     if (from) ids.add(from.inst.id)
     setSelected(ids)
     setCents('')
     setEdited(false)
-    setShowLater(!!from && !dueThisMonth(from, today))
+    setShowLater((!!from && !dueThisMonth(from, today)) || !!chosen?.some((c) => !dueThisMonth(c, today)))
     setDate(today)
     setReady(true)
   }
@@ -178,7 +184,7 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
             <span className="lt-bt-s" data-late={c.late || undefined}>{due}</span>
           </span>
           <span className="lt-bt-right">
-            <span className="lt-bt-v">{fmtMoney(c.left / 100)}</span>
+            <Amount className="lt-bt-v" value={c.left / 100} />
             <span className="lt-bt-tag">{tag}</span>
           </span>
         </button>
@@ -192,13 +198,13 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
       <Modal
         open={!!debtorId}
         onClose={onClose}
-        title={`Receber várias parcelas de ${name}`}
+        title={`${t('Receber várias parcelas de')} ${name}`}
         head={(titleId, close) => (
           <div className="lt-pay-head">
             {debtor && <Avatar name={name} size={36} hue={debtor.avatarHue} emoji={debtor.avatarEmoji} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <h2 id={titleId} className="lt-pay-name">
-                <span className="lt-sr-only">Receber várias parcelas de </span>
+                <span className="lt-sr-only">{t('Receber várias parcelas de')} </span>
                 {name}
               </h2>
               <div className="lt-pay-sub">Um pagamento para várias parcelas</div>
@@ -243,7 +249,7 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
             </div>
 
             <div className="lt-amt-box">
-              <div className="lt-bt-k">Valor recebido</div>
+              <div className="lt-bt-k">{t('Valor recebido')}</div>
               <label className="lt-amt-input">
                 <span className="lt-amt-cur" aria-hidden="true">R$</span>
                 <input
@@ -254,7 +260,7 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
                   }}
                   inputMode="numeric"
                   placeholder="0,00"
-                  aria-label="Valor recebido"
+                  aria-label={t('Valor recebido')}
                   aria-describedby="lt-bt-sum"
                   style={{ width: amountWidth(formatCents(amount ? String(amount) : '')) }}
                 />
@@ -262,10 +268,10 @@ export function BatchSheet({ debtorId, preselect, onClose }: BatchSheetProps) {
               <div className="lt-amt-chips">
                 {edited && amount !== selTotal ? (
                   <button type="button" className="lt-chip" onClick={() => setEdited(false)}>
-                    Usar o total das marcadas {fmtMoney(selTotal / 100)}
+                    Usar o total das marcadas <Amount value={selTotal / 100} />
                   </button>
                 ) : (
-                  selected.size > 0 && <span className="lt-bt-k">Total das marcadas: {fmtMoney(selTotal / 100)}</span>
+                  selected.size > 0 && <span className="lt-bt-k">Total das marcadas: <Amount value={selTotal / 100} /></span>
                 )}
               </div>
               <div id="lt-bt-sum" className="lt-bt-sum" role="status" style={{ color: summaryColor }}>{summary}</div>

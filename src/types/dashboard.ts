@@ -8,4 +8,6 @@ export interface DashboardOverview {
   overdue: { amount: string; count: number; fromPreviousMonths: { amount: string; count: number } }
   attention: { overdue: InstallmentEnriched[]; today: InstallmentEnriched[]; next7: InstallmentEnriched[] }
   counts: { overdue: number; today: number; next7: number }
+  /** Item 76 (API V5+): debts without a due date still open, each as its technical installment. Absent on older APIs. */
+  openEnded?: { amount: string; count: number; items: InstallmentEnriched[] }
 }

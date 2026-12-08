@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebtors } from '../../hooks/debtors/useDebtors'
 import { useCreateDebt } from '../../hooks/debts/useCreateDebt'
@@ -15,7 +15,8 @@ import { Icon } from '../../components/ui/Icon'
 import { DebtorForm, type DebtorFormPayload } from '../../components/shared/DebtorForm'
 import { DebtorPicker } from '../../components/shared/DebtorPicker'
 import { rememberDebtor } from '../../lib/recentDebtors'
-import { genInstallments, translateApiError } from '../../lib/utils'
+import { DEBT_TYPE_META, genInstallments, translateApiError } from '../../lib/utils'
+import { OPEN_TYPES, openHow, type OpenType } from '../../lib/openDebt'
 import { formatCents, parseCurrencyDigits } from '../../lib/currency'
 import { getApiError } from '../../lib/api'
 import { localToday } from '../../lib/date'
@@ -25,6 +26,15 @@ import { defaultDue, isInstallmentType, recurringPreview, type RecurrenceEnd } f
 import type { DebtType } from '../../types/debt'
 import { usePlanLimits } from '../../contexts/PlanLimitsContext'
 import { LimitBanner } from '../../components/shared/LimitBanner'
+import { SplitShares, SplitWho } from '../../components/shared/SplitPeople'
+import { useDeleteSplit, useSplitDebt } from '../../hooks/debts/useSplitDebt'
+import { useAuth } from '../../contexts/AuthContext'
+import { checkSplit, equalShares, type SplitMode } from '../../lib/split'
+import { useSide } from '../../contexts/SideContext'
+import { SideTabs } from '../../components/layout/SideSwitch'
+import { useLeaveGuard } from '../../hooks/useLeaveGuard'
+import { setNewDebtAgain } from '../../hooks/useNewDebt'
+import { Modal } from '../../components/ui/Modal'
 
 const TYPES: { type: DebtType; label: string; sub: string; icon: string }[] = [
   { type: 'CASH', label: 'Dinheiro', sub: 'À vista', icon: 'banknote' },
@@ -62,8 +72,14 @@ export function DebtFormPage() {
   const createDebt = useCreateDebt()
   const limits = usePlanLimits()
   const createDebtor = useCreateDebtor()
+  const splitDebt = useSplitDebt()
+  const deleteSplit = useDeleteSplit()
+  const { lender } = useAuth()
 
   const [debtorId, setDebtorId] = useState(searchParams.get('debtorId') ?? '')
+  const [startDebtor, setStartDebtor] = useState(debtorId)
+  // "Nova dívida" tapped again while here, with something typed: "Começar outra dívida?".
+  const [askNew, setAskNew] = useState(false)
   const [type, setType] = useState<DebtType>('PIX')
   const [cents, setCents] = useState('')
   const [count, setCount] = useState('')
@@ -76,32 +92,112 @@ export function DebtFormPage() {
   const [recUntil, setRecUntil] = useState('')
   const [tried, setTried] = useState(false)
   const [newDebtor, setNewDebtor] = useState<string | null>(null)
+  // Item 66: split with more people. "Cadastrar" there adds the new person to the split.
+  const [split, setSplit] = useState(false)
+  const [withIds, setWithIds] = useState<string[]>([])
+  const [withMe, setWithMe] = useState(true)
+  const [mode, setMode] = useState<SplitMode>('equal')
+  const [custom, setCustom] = useState<Record<string, string>>({})
+  const [newFor, setNewFor] = useState<'main' | 'split'>('main')
+  // Item 76 ("Eu devo"): "Sem data para pagar" — a value paid down whenever possible.
+  const [oe, setOe] = useState(false)
+  const [oeType, setOeType] = useState<OpenType>('PIX')
+  const [paidC, setPaidC] = useState('')
+  // Item 75: here the side is a field (tabs). The people are of one side, so switching starts over;
+  // splitting a bill is only for who owes you.
+  const { side, t } = useSide()
+  const sideRef = useRef(side)
+  useEffect(() => {
+    if (sideRef.current === side) return
+    sideRef.current = side
+    setDebtorId('')
+    setSplit(false)
+    setWithIds([])
+    setCustom({})
+  }, [side])
   const [err, setErr] = useState('')
 
   const debtor = debtors.find((d) => d.id === debtorId) ?? null
-  const inst = isInstallmentType(type)
-  const isRec = rec && !inst
+  const isOe = side === 'out' && oe
+  const paid = parseInt(paidC || '0', 10)
+  const inst = !isOe && isInstallmentType(type)
+  const isRec = rec && !inst && !isOe
   // The date follows the type's default until the user changes it (improvement 23).
   const due = dueEdited ?? defaultDue(type, settings, today)
   const amount = parseInt(cents || '0', 10)
   const n = inst ? Math.max(1, parseInt(count, 10) || 1) : 1
   const months = parseInt(recN, 10) || 0
-  const preview = amount > 0 && due && !isRec ? genInstallments(amount / 100, n, `${due}T00:00:00.000Z`) : []
+  const ids = debtor ? [debtor.id, ...withIds.filter((id) => id !== debtor.id)] : []
+  const splitting = side === 'in' && split && ids.length > 1
+  const check = checkSplit({ totalCents: amount, ids, withMe, mode, custom, installments: isRec ? 1 : n })
+  const preview = amount > 0 && due && !isRec && !splitting && !isOe ? genInstallments(amount / 100, n, `${due}T00:00:00.000Z`) : []
   const recDates = isRec && due ? recurringPreview(due, recEnd, months, recUntil) : []
   const dueDay = due ? Number(due.slice(8, 10)) : 0
   const defaultDay = type === 'CREDIT_CARD' ? settings?.defaultCardDueDay : type === 'PIX_INSTALLMENT' ? settings?.defaultPixInstallmentDueDay : null
 
-  const missing: Missing = !debtor
+  const missing: Missing = isOe
+    ? !debtor
+      ? { field: 'nd-debtor', text: 'Escolha para quem você deve' }
+      : !(amount > 0)
+        ? { field: 'nd-amount', text: 'Informe o valor' }
+        : paid >= amount
+          ? { field: 'nd-paid', text: 'O já pago precisa ser menor que o total' }
+          : null
+    : !debtor
     ? { field: 'nd-debtor', text: 'Escolha para quem é a dívida' }
-    : !(amount > 0)
-      ? { field: 'nd-amount', text: isRec ? 'Informe o valor por mês' : 'Informe o valor' }
-      : isRec && recEnd === 'count' && !(months > 0)
-        ? { field: 'nd-recn', text: 'Informe por quantos meses' }
-        : isRec && recEnd === 'date' && !(recUntil && recUntil >= due)
-          ? { field: 'nd-recu', text: recUntil ? 'A última cobrança deve ser depois do primeiro vencimento' : 'Informe a data da última cobrança' }
-          : !due
-            ? { field: 'nd-due', text: 'Informe o vencimento' }
-            : null
+    : split && !splitting
+      ? { field: 'nd-split', text: 'Escolha com quem dividir' }
+      : !(amount > 0)
+        ? { field: 'nd-amount', text: isRec ? 'Informe o valor por mês' : 'Informe o valor' }
+        : isRec && recEnd === 'count' && !(months > 0)
+          ? { field: 'nd-recn', text: 'Informe por quantos meses' }
+          : isRec && recEnd === 'date' && !(recUntil && recUntil >= due)
+            ? { field: 'nd-recu', text: recUntil ? 'A última cobrança deve ser depois do primeiro vencimento' : 'Informe a data da última cobrança' }
+            : !due
+              ? { field: 'nd-due', text: 'Informe o vencimento' }
+              : splitting && check.problem
+                ? { field: 'nd-shares', text: 'Confira a parte de cada pessoa' }
+                : null
+
+  // Something typed or chosen: leaving asks first (the person preset by the profile does not count).
+  const dirty = !!cents || !!count || !!desc.trim() || dueEdited !== null || type !== 'PIX' || rec || split || debtorId !== startDebtor || oe || !!paidC || oeType !== 'PIX'
+  const guard = useLeaveGuard(dirty)
+
+  /** "Começar do zero": every field as when the page opens, no person (the address too). */
+  const startOver = () => {
+    setAskNew(false)
+    setDebtorId('')
+    setStartDebtor('')
+    setType('PIX')
+    setCents('')
+    setCount('')
+    setDueEdited(null)
+    setDesc('')
+    setDescOpen(false)
+    setRec(false)
+    setRecEnd('never')
+    setRecN('')
+    setRecUntil('')
+    setTried(false)
+    setErr('')
+    setSplit(false)
+    setWithIds([])
+    setWithMe(true)
+    setMode('equal')
+    setCustom({})
+    setOe(false)
+    setOeType('PIX')
+    setPaidC('')
+    if (window.location.search) navigate('/debts/new', { replace: true })
+    window.scrollTo({ top: 0, behavior: scrollBehavior() })
+  }
+  // "+", the top button or Alt+N while already here: no navigation.
+  const dirtyNow = useRef(dirty)
+  dirtyNow.current = dirty
+  useEffect(() => {
+    setNewDebtAgain(() => (dirtyNow.current ? setAskNew(true) : window.scrollTo({ top: 0, behavior: scrollBehavior() })))
+    return () => setNewDebtAgain(null)
+  }, [])
 
   const focusField = (field: string) => {
     const box = document.getElementById(field)
@@ -111,6 +207,10 @@ export function DebtFormPage() {
   }
 
 
+  const recurrence = isRec
+    ? { type: 'MONTHLY' as const, occurrences: recEnd === 'count' ? months : null, endsAt: recEnd === 'date' ? `${recUntil}T00:00:00.000Z` : null }
+    : null
+
   const submit = () => {
     setErr('')
     if (missing) {
@@ -118,9 +218,11 @@ export function DebtFormPage() {
       focusField(missing.field)
       return
     }
-    if (createDebt.isPending || !debtor) return
+    if (createDebt.isPending || splitDebt.isPending || !debtor) return
     // Melhoria 62: no limite de dívidas, abre a folha do limite.
     if (limits.blocked('debts')) return
+    if (splitting) return submitSplit()
+    if (isOe) return submitOpen()
     createDebt.mutate(
       {
         debtorId: debtor.id,
@@ -129,16 +231,7 @@ export function DebtFormPage() {
         numberOfInstallments: n,
         firstDueDate: `${due}T00:00:00.000Z`,
         description: desc.trim() || null,
-        ...(isRec
-          ? {
-              recurrence: {
-                type: 'MONTHLY' as const,
-                occurrences: recEnd === 'count' ? months : null,
-                endsAt: recEnd === 'date' ? `${recUntil}T00:00:00.000Z` : null,
-              },
-              today,
-            }
-          : {}),
+        ...(recurrence ? { recurrence, today } : {}),
       },
       {
         onSuccess: (data) => {
@@ -148,7 +241,7 @@ export function DebtFormPage() {
             { status: 'PENDING', icon: 'check' },
           )
           // The profile opens with the new debt expanded and in view.
-          navigate(`/debtors/${debtor.id}?divida=${data.debt.id}`, { replace: true })
+          guard.leave(() => navigate(`/debtors/${debtor.id}?divida=${data.debt.id}`, { replace: true }))
         },
         onError: (e: unknown) => {
           if (!limits.handleLimitError(e)) setErr(translateApiError(getApiError(e), 'Erro ao criar dívida.'))
@@ -157,10 +250,84 @@ export function DebtFormPage() {
     )
   }
 
+  /** Item 76: no installments nor due date; what was already paid becomes a payment. */
+  const submitOpen = () => {
+    if (!debtor) return
+    createDebt.mutate(
+      {
+        debtorId: debtor.id,
+        type: oeType,
+        totalAmount: (amount / 100).toFixed(2),
+        numberOfInstallments: 1,
+        firstDueDate: `${today}T00:00:00.000Z`,
+        description: desc.trim() || null,
+        openEnded: true,
+        ...(paid > 0 ? { paidAmount: paid / 100 } : {}),
+        today,
+      },
+      {
+        onSuccess: (data) => {
+          rememberDebtor(debtor.id)
+          showToast(`Dívida sem vencimento criada · ${fmtMoney((amount - paid) / 100)} em aberto`, { status: 'PENDING', icon: 'check' })
+          guard.leave(() => navigate(`/debtors/${debtor.id}?divida=${data.debt.id}`, { replace: true }))
+        },
+        onError: (e: unknown) => {
+          if (!limits.handleLimitError(e)) setErr(translateApiError(getApiError(e), 'Erro ao criar dívida.'))
+        },
+      },
+    )
+  }
+
+  /** Item 66: one debt per person, all or nothing; "Desfazer" removes them all. */
+  const submitSplit = () => {
+    const names = (list: { debtorId: string }[]) => list.map((x) => firstName(debtors.find((d) => d.id === x.debtorId)?.name ?? '')).join(', ')
+    splitDebt.mutate(
+      {
+        type,
+        description: desc.trim() || undefined,
+        numberOfInstallments: n,
+        firstDueDate: `${due}T00:00:00.000Z`,
+        recurrence,
+        shares: check.shares.map((x) => ({ debtorId: x.id, amount: x.cents / 100 })),
+        today,
+      },
+      {
+        onSuccess: (data) => {
+          const made = data.debts.map((x) => x.debt)
+          made.forEach((d) => rememberDebtor(d.debtorId))
+          showToast(`${made.length} dívidas${isRec ? ' recorrentes' : ''} criadas · ${names(made)}`, {
+            status: 'PENDING',
+            icon: 'check',
+            action: {
+              label: 'Desfazer',
+              // The form is gone by then: a promise (mutate's callbacks do not run after unmount).
+              onClick: () =>
+                deleteSplit
+                  .mutateAsync(data.splitId)
+                  .then(() => showToast('Divisão desfeita', { icon: 'check' }))
+                  .catch((e: unknown) => showToast(translateApiError(getApiError(e), 'Não foi possível desfazer a divisão.'), { icon: 'alert' })),
+            },
+          })
+          guard.leave(back.go)
+        },
+        onError: (e: unknown) => {
+          if (!limits.handleLimitError(e)) setErr(translateApiError(getApiError(e), 'Erro ao criar as dívidas.'))
+        },
+      },
+    )
+  }
+
+  const pickMode = (m: SplitMode) => {
+    // "Valores diferentes" starts from the equal parts.
+    if (m === 'custom') setCustom(Object.fromEntries(equalShares(amount, ids, withMe).map((x) => [x.id, custom[x.id] || String(x.cents || '')])))
+    setMode(m)
+  }
+
   const saveDebtor = (data: DebtorFormPayload) => {
     createDebtor.mutate(data, {
       onSuccess: (d) => {
-        setDebtorId(d.id)
+        if (newFor === 'split') setWithIds((w) => (w.includes(d.id) ? w : [...w, d.id]))
+        else setDebtorId(d.id)
         setNewDebtor(null)
         showToast(`${firstName(d.name)} cadastrado`, { icon: 'check' })
       },
@@ -169,7 +336,7 @@ export function DebtFormPage() {
           setNewDebtor(null)
           return
         }
-        showToast(translateApiError(getApiError(e), 'Erro ao cadastrar devedor.'), { icon: 'alert' })
+        showToast(translateApiError(getApiError(e), t('Erro ao cadastrar devedor.')), { icon: 'alert' })
       },
     })
   }
@@ -177,21 +344,61 @@ export function DebtFormPage() {
   const showMissing = tried && missing
   return (
     <main className="lt-page lt-nd">
-      <PageHeader back={{ label: back.label, onClick: back.go }} title="Nova dívida" sub="Registre quanto a pessoa deve e gere as parcelas." />
+      <PageHeader back={{ label: back.label, onClick: () => guard.confirm(back.go) }} title="Nova dívida" sub={isOe ? 'Um valor em aberto, sem parcelas nem vencimento.' : t('Registre quanto a pessoa deve e gere as parcelas.')} />
+      <SideTabs className="lt-nd-side" />
       <LimitBanner kinds={['debts']} />
 
       <div className="lt-nd-form">
         <DebtorPicker
           debtors={debtors}
           value={debtor}
-          onChange={(d) => setDebtorId(d.id)}
+          onChange={(d) => {
+            setDebtorId(d.id)
+            setWithIds((w) => w.filter((id) => id !== d.id))
+          }}
           onCreate={(name) => {
-            if (!limits.blocked('debtors')) setNewDebtor(name)
+            if (limits.blocked('debtors')) return
+            setNewFor('main')
+            setNewDebtor(name)
           }}
           invalid={!!showMissing && missing.field === 'nd-debtor'}
         />
 
-        <div className="lt-field">
+        {debtor && side === 'in' && (
+          <SplitWho
+            debtors={debtors}
+            main={debtor}
+            withIds={ids.slice(1)}
+            withMe={withMe}
+            meName={lender?.name ?? ''}
+            on={split}
+            invalid={!!showMissing && missing.field === 'nd-split'}
+            onToggle={() => setSplit((v) => !v)}
+            onAdd={(id) => setWithIds((w) => (w.includes(id) ? w : [...w, id]))}
+            onRemove={(id) => setWithIds((w) => w.filter((x) => x !== id))}
+            onToggleMe={() => setWithMe((v) => !v)}
+            onCreate={(name) => {
+              if (limits.blocked('debtors')) return
+              setNewFor('split')
+              setNewDebtor(name)
+            }}
+          />
+        )}
+
+        {side === 'out' && (
+          <div className="lt-field">
+            <button type="button" role="switch" aria-checked={isOe} className="lt-switch-row" onClick={() => setOe((v) => !v)}>
+              <Icon name="history" size={20} />
+              <span style={{ flex: 1, textAlign: 'left' }}>
+                <span className="lt-switch-t">Sem data para pagar</span>
+                <span className="lt-switch-s">Um valor em aberto que você vai abatendo quando der</span>
+              </span>
+              <span className="lt-switch" aria-hidden="true"><span /></span>
+            </button>
+          </div>
+        )}
+
+        {!isOe && <div className="lt-field">
           <div className="lt-flabel" id="nd-type-l">Tipo</div>
           <div className="lt-nd-types" role="group" aria-labelledby="nd-type-l">
             {TYPES.map((t) => (
@@ -211,12 +418,12 @@ export function DebtFormPage() {
               </p>
             </Detail>
           )}
-        </div>
+        </div>}
 
         <div className="lt-nd-row" data-two={inst || undefined}>
           <div id="nd-amount">
             <Input
-              label={isRec ? 'Valor por mês' : 'Valor total'}
+              label={splitting ? (isRec ? 'Valor total por mês' : 'Valor total da conta') : isRec ? 'Valor por mês' : 'Valor total'}
               value={formatCents(cents)}
               onChange={(v) => setCents(parseCurrencyDigits(v))}
               placeholder="0,00"
@@ -231,7 +438,38 @@ export function DebtFormPage() {
           )}
         </div>
 
-        {!inst && (
+        {isOe && (
+          <>
+            <div className="lt-field">
+              <div className="lt-flabel" id="nd-how-l">Como você pegou o dinheiro?</div>
+              <div className="lt-nd-types" role="group" aria-labelledby="nd-how-l">
+                {OPEN_TYPES.map((o) => (
+                  <button key={o.id} type="button" className="lt-nd-type" aria-pressed={oeType === o.id} onClick={() => setOeType(o.id)}>
+                    <Icon name={DEBT_TYPE_META[o.id]?.icon ?? 'wallet'} size={20} />
+                    <span>
+                      <span className="lt-nd-type-t">{o.label}</span>
+                      <span className="lt-nd-type-s">{o.sub}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div id="nd-paid">
+              <Input
+                label="Já pagou uma parte?"
+                value={formatCents(paidC)}
+                onChange={(v) => setPaidC(parseCurrencyDigits(v))}
+                placeholder="0,00"
+                prefix="R$"
+                inputMode="numeric"
+                hint="Opcional"
+                error={showMissing && missing.field === 'nd-paid' ? missing.text : amount > 0 && paid >= amount ? 'O já pago precisa ser menor que o total' : ''}
+              />
+            </div>
+          </>
+        )}
+
+        {!inst && !isOe && (
           <div className="lt-field">
             <button type="button" role="switch" aria-checked={isRec} className="lt-switch-row" onClick={() => setRec((v) => !v)}>
               <Icon name="history" size={20} />
@@ -269,7 +507,7 @@ export function DebtFormPage() {
           </div>
         )}
 
-        <div className="lt-field" id="nd-due">
+        {!isOe && <div className="lt-field" id="nd-due">
           <DateInput label={inst || isRec ? 'Primeiro vencimento' : 'Vencimento'} value={due} onChange={(v) => setDueEdited(v)} required />
           {isRec && dueDay > 0 && (
             <div className="lt-nd-hint">Depois, todo dia {dueDay}{dueDay > 28 ? ' (ou o último dia, nos meses mais curtos)' : ''}</div>
@@ -283,7 +521,7 @@ export function DebtFormPage() {
               </div>
             </Detail>
           )}
-        </div>
+        </div>}
 
         <div className="lt-field">
           {detail === 'lean' && !descOpen && !desc ? (
@@ -295,7 +533,14 @@ export function DebtFormPage() {
           )}
         </div>
 
-        {isRec && amount > 0 && (
+        {isOe && debtor && amount > 0 && paid < amount && (
+          <p className="lt-nd-oe-pv" role="status">
+            Fica assim: <b>{debtor.name}</b> · {desc.trim() || 'Sem descrição'} · veio {openHow(oeType)} · <b>{fmtMoney((amount - paid) / 100)}</b> em aberto
+            {paid > 0 ? ` (de ${fmtMoney(amount / 100)})` : ''}. Sem parcelas e sem vencimento: não entra em Parcelas, nos atrasos nem no “A pagar” do mês. Você abate qualquer valor, quando pagar.
+          </p>
+        )}
+
+        {isRec && amount > 0 && !splitting && (
           <Detail>
             <section className="lt-nd-pv" aria-label="Prévia das cobranças">
               <div className="lt-nd-pv-h">
@@ -335,6 +580,24 @@ export function DebtFormPage() {
           </Detail>
         )}
 
+        {splitting && (
+          <SplitShares
+            debtors={debtors}
+            ids={ids}
+            withMe={withMe}
+            meName={lender?.name ?? ''}
+            mode={mode}
+            onMode={pickMode}
+            custom={custom}
+            onCustom={(id, c) => setCustom((m) => ({ ...m, [id]: c }))}
+            totalCents={amount}
+            installments={isRec ? 1 : n}
+            monthly={isRec}
+            check={check}
+            invalid={!!showMissing && missing.field === 'nd-shares'}
+          />
+        )}
+
         {err && <div className="lt-field-error" role="alert">{err}</div>}
 
         <div className="lt-nd-foot">
@@ -346,14 +609,42 @@ export function DebtFormPage() {
             )}
           </div>
           <div className="lt-nd-btns">
-            <button type="button" className="lt-btn-lg" data-variant="secondary" onClick={back.go}>Cancelar</button>
-            <button type="button" className="lt-btn-lg" data-variant="primary" aria-disabled={!!missing || createDebt.isPending || undefined} onClick={submit}>
+            <button type="button" className="lt-btn-lg" data-variant="secondary" onClick={() => guard.confirm(back.go)}>Cancelar</button>
+            <button type="button" className="lt-btn-lg" data-variant="primary" aria-disabled={!!missing || createDebt.isPending || splitDebt.isPending || undefined} onClick={submit}>
               <Icon name="check" size={16} />
-              {createDebt.isPending ? 'Criando…' : `Criar dívida${isRec ? ' recorrente' : ''}${debtor ? ` p/ ${firstName(debtor.name)}` : ''}`}
+              {createDebt.isPending || splitDebt.isPending ? 'Criando…' : isOe ? 'Criar dívida sem vencimento' : splitting ? `Criar ${ids.length} dívidas${isRec ? ' recorrentes' : ''}` : `Criar dívida${isRec ? ' recorrente' : ''}${debtor ? ` p/ ${firstName(debtor.name)}` : ''}`}
             </button>
           </div>
         </div>
       </div>
+
+      <Modal
+        open={guard.asking}
+        onClose={guard.stay}
+        title="Sair sem criar a dívida?"
+        footer={
+          <>
+            <button type="button" className="lt-btn-lg" data-variant="secondary" onClick={guard.stay}>Continuar editando</button>
+            <button type="button" className="lt-btn-lg" data-variant="danger" onClick={guard.go}>Sair e descartar</button>
+          </>
+        }
+      >
+        <p className="lt-del-p">O que você preencheu nesta dívida vai ser perdido.</p>
+      </Modal>
+
+      <Modal
+        open={askNew}
+        onClose={() => setAskNew(false)}
+        title="Começar outra dívida?"
+        footer={
+          <>
+            <button type="button" className="lt-btn-lg" data-variant="secondary" onClick={() => setAskNew(false)}>Continuar esta</button>
+            <button type="button" className="lt-btn-lg" data-variant="danger" onClick={startOver}>Começar do zero</button>
+          </>
+        }
+      >
+        <p className="lt-del-p">O que você preencheu nesta dívida vai ser perdido.</p>
+      </Modal>
 
       <DebtorForm open={newDebtor !== null} initialName={newDebtor ?? ''} onClose={() => setNewDebtor(null)} onSave={saveDebtor} loading={createDebtor.isPending} />
     </main>

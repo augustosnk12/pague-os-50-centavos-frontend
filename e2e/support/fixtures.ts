@@ -80,8 +80,30 @@ async function apiLogin(request: APIRequestContext): Promise<Session> {
   return { token, lender: { id: l.id, email: l.email, name: l.name }, api }
 }
 
+/**
+ * The suite's admin (ADMIN_EMAIL=admin@e2e.test in start-api.mjs): one fixed account, created on
+ * first use. Returns a session to call the API; applySession() opens the app as the admin.
+ */
+export async function adminSession(request: APIRequestContext): Promise<Session> {
+  const sql = `INSERT INTO "Lender" ("id","email","name","confirmed","createdAt","updatedAt")
+    VALUES ('e2e_admin','admin@e2e.test','Admin E2E',true,now(),now()) ON CONFLICT ("email") DO NOTHING;`
+  execFileSync('npx', ['prisma', 'db', 'execute', '--stdin', '--url', e2eDatabaseUrl()], {
+    cwd: API_DIR,
+    input: sql,
+    shell: process.platform === 'win32',
+    stdio: ['pipe', 'ignore', 'inherit'],
+  })
+  const token = signJwt({ sub: 'e2e_admin', email: 'admin@e2e.test' })
+  const api: Session['api'] = async (method, path, body) => {
+    const r = await request.fetch(`${API_URL}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data: body })
+    expect(r.ok(), `${method} ${path} → ${r.status()} ${await r.text()}`).toBeTruthy()
+    return r.json()
+  }
+  return { token, lender: { id: 'e2e_admin', email: 'admin@e2e.test', name: 'Admin E2E' }, api }
+}
+
 /** Puts a session in the browser exactly where the app keeps it (cookie + localStorage). */
-async function applySession(page: Page, s: Session) {
+export async function applySession(page: Page, s: Session) {
   await page.context().addCookies([{ name: 'pague50_token', value: s.token, url: WEB_URL, sameSite: 'Strict' }])
   await page.addInitScript((lender) => {
     localStorage.setItem('pague50_lender', JSON.stringify(lender))

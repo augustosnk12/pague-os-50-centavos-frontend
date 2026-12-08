@@ -93,6 +93,9 @@ export function fakeGet(url: string): unknown {
   if (url === '/debtors') return fixtures.debtors
   if (url === '/debtors?archived=true') return []
   if (url === '/contact/token') return { token: 'form-token' }
+  // Item 77 (chamados).
+  if (url === '/me/tickets') return []
+  if (url === '/admin/tickets') return { items: [], counts: { WAITING: 0, ANSWERED: 0, CLOSED: 0 } }
   if (url === '/payments') return fixtures.payments
   if (url === '/payments/summary') return fixtures.paymentsSummary
   const debtor = url.match(/^\/debtors\/([^/]+)$/)

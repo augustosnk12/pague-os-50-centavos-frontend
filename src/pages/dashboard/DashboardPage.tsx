@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Icon } from '../../components/ui/Icon'
+import { Amount } from '../../components/ui/Amount'
 import { Money } from '../../components/ui/Money'
 import { ListGroup, SectionHeader } from '../../components/ui/ListGroup'
+import { ListRow, RowText } from '../../components/ui/ListRow'
+import { Avatar } from '../../components/ui/Avatar'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { InstallmentLine } from '../../components/shared/InstallmentLine'
 import { PaymentSheet } from '../../components/shared/PaymentSheet'
@@ -18,6 +21,9 @@ import { localToday } from '../../lib/date'
 import { fmtMoney, fmtSentence } from '../../lib/format'
 import { GettingStarted } from './GettingStarted'
 import { LimitBanner } from '../../components/shared/LimitBanner'
+import { HideValuesButton } from '../../components/shared/HideValuesButton'
+import { SidePill } from '../../components/layout/SideSwitch'
+import { useSide } from '../../contexts/SideContext'
 import type { DashboardOverview } from '../../types/dashboard'
 import type { InstallmentEnriched } from '../../types/installment'
 
@@ -48,6 +54,7 @@ export function DashboardPage() {
   const firstUse = !!o && looksEmpty(o) && summary.data?.debts === 0
   const [showWeek, setShowWeek] = useState(false)
   const [payTarget, setPayTarget] = useState<PaymentTarget | null>(null)
+  const { side, t } = useSide()
 
   const firstName = lender?.name?.split(' ')[0] ?? 'você'
 
@@ -56,10 +63,11 @@ export function DashboardPage() {
 
   const subtitle = firstUse
     ? 'Vamos começar?'
-    : `${cap(fmtSentence(today))} · veja quem precisa te pagar.`
+    : `${cap(fmtSentence(today))} · ${t('veja quem precisa te pagar.')}`
 
   return (
     <main className="lt-page lt-anim-fade">
+      <SidePill />
       <PageHeader title={`Olá, ${firstName} 👋`} sub={subtitle} />
       <LimitBanner kinds={['debtors', 'debts']} />
 
@@ -75,6 +83,7 @@ export function DashboardPage() {
           <section className="lt-agenda" aria-label="Agenda">
             <Agenda o={o} today={o.today} lean={detail === 'lean'} showWeek={showWeek} onShowWeek={() => setShowWeek(true)} onOpen={openPayment} />
           </section>
+          {side === 'out' && <OpenEnded o={o} />}
         </>
       )}
 
@@ -86,6 +95,7 @@ export function DashboardPage() {
 /** "A receber em novembro", the month bar and, only when there is any, the overdue pill (improvements 1–3). */
 function Hero({ o }: { o: DashboardOverview }) {
   const { detail } = usePreferences()
+  const { t } = useSide()
   const month = MONTHS[Number(o.month.key.slice(5, 7)) - 1]
   const pct = Math.max(0, Math.min(100, o.month.receivedPct))
   const prev = o.overdue.fromPreviousMonths.count
@@ -93,21 +103,22 @@ function Hero({ o }: { o: DashboardOverview }) {
 
   return (
     <section className="lt-hero lt-anim-up" aria-labelledby="hero-k">
-      <h2 id="hero-k" className="lt-hero-k">A receber em {month}</h2>
+      <HideValuesButton />
+      <h2 id="hero-k" className="lt-hero-k">{t('A receber')} em {month}</h2>
       <div className="lt-hero-value">
         <Money value={o.month.remaining} size={38} color="#fff" />
       </div>
       <Link
         to="/installments?resumo=1"
         className="lt-hero-month"
-        aria-label={`${fmtMoney(o.month.received)} recebido de ${fmtMoney(o.month.expected)}, ${pct}%. Ver parcelas de ${month}`}
+        aria-label={`${fmtMoney(o.month.received)} ${t('recebido')} de ${fmtMoney(o.month.expected)}, ${pct}%. Ver parcelas de ${month}`}
       >
         <span className="lt-hm-bar" aria-hidden="true">
           <span style={{ width: `${pct}%` }} />
         </span>
         <span className="lt-hm-row" aria-hidden="true" data-lean={detail === 'lean' || undefined}>
           <span>
-            <b>{fmtMoney(o.month.received)}</b> recebido de {fmtMoney(o.month.expected)}
+            <b><Amount value={o.month.received} /></b> {t('recebido')} de <Amount value={o.month.expected} />
           </span>
           <span className="lt-hm-pct">
             {pct}% <Icon name="chevronRight" size={16} />
@@ -119,7 +130,7 @@ function Hero({ o }: { o: DashboardOverview }) {
           <Link to="/installments?aba=atrasadas" className="lt-late-pill">
             <Icon name="alert" size={16} />
             <span>
-              {fmtMoney(o.overdue.amount)} em atraso
+              <Amount value={o.overdue.amount} /> em atraso
               {prev > 0 && ` · ${prev} de meses anteriores`}
             </span>
             <Icon name="chevronRight" size={16} />
@@ -187,6 +198,39 @@ function Agenda({ o, today, lean, showWeek, onShowWeek, onOpen }: AgendaProps) {
           </>
         ))}
     </>
+  )
+}
+
+/** Item 76: "Sem vencimento · R$ X", after the agenda: each debt, what was paid of it and what is left. */
+function OpenEnded({ o }: { o: DashboardOverview }) {
+  const navigate = useNavigate()
+  const items = o.openEnded?.items ?? []
+  if (!items.length) return null
+  const cents = (v: string) => Math.round(Number(v) * 100)
+  return (
+    <section className="lt-agenda" aria-label="Sem vencimento">
+      <SectionHeader color="var(--primary)">
+        Sem vencimento · <Amount value={o.openEnded!.amount} />
+      </SectionHeader>
+      <ListGroup label="Dívidas sem vencimento">
+        {items.map((i) => {
+          const person = i.debt.debtor
+          const left = Math.max(0, cents(i.amount) - cents(i.paidAmount)) / 100
+          const desc = i.debt.description || 'Dívida sem vencimento'
+          return (
+            <ListRow
+              key={i.id}
+              label={`Abrir ${person?.name ?? ''}: ${desc}, restam ${fmtMoney(left)}`}
+              onClick={() => navigate(`/debtors/${i.debt.debtorId}?divida=${i.debt.id}`)}
+            >
+              <Avatar name={person?.name ?? ''} size={36} hue={person?.avatarHue} emoji={person?.avatarEmoji} />
+              <RowText title={person?.name ?? ''} sub={<>{desc} · já pagou <Amount value={i.paidAmount} /> de <Amount value={i.amount} /></>} />
+              <span aria-hidden="true"><Money value={left} size={15} /></span>
+            </ListRow>
+          )
+        })}
+      </ListGroup>
+    </section>
   )
 }
 

@@ -42,6 +42,9 @@ export const pages = {
   settings: page(() => import('../pages/settings/SettingsPage'), (m) => m.SettingsPage),
   receivables: page(() => import('../pages/payments/ReceivablesPage'), (m) => m.ReceivablesPage),
   admin: page(() => import('../pages/admin/AdminPage'), (m) => m.AdminPage),
+  tickets: page(() => import('../pages/support/TicketsPage'), (m) => m.TicketsPage),
+  ticket: page(() => import('../pages/support/TicketsPage'), (m) => m.TicketPage),
+  adminTicket: page(() => import('../pages/admin/AdminTickets'), (m) => m.AdminTicketPage),
 }
 
 const byPath: Record<string, Loader> = {
@@ -54,6 +57,7 @@ const byPath: Record<string, Loader> = {
   '/settings': pages.settings.preload,
   '/payments': pages.receivables.preload,
   '/admin': pages.admin.preload,
+  '/fale-comigo': pages.tickets.preload,
 }
 
 /** Start downloading the page behind a link (no-op for unknown paths). */

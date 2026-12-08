@@ -4,6 +4,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Avatar } from '../../components/ui/Avatar'
 import { Icon } from '../../components/ui/Icon'
+import { Amount } from '../../components/ui/Amount'
 import { Modal } from '../../components/ui/Modal'
 import { IconButton } from '../../components/ui/IconButton'
 import { Money } from '../../components/ui/Money'
@@ -22,6 +23,8 @@ import { RemindSheet } from '../../components/shared/RemindSheet'
 import { ReceiptSheet } from '../../components/shared/ReceiptSheet'
 import { StatementSheet } from '../../components/shared/StatementSheet'
 import { BatchSheet } from '../../components/shared/BatchSheet'
+import { PayPixSheet } from '../../components/shared/PayPixSheet'
+import type { PixOption } from '../../lib/payPix'
 import { useDebtor } from '../../hooks/debtors/useDebtor'
 import { useUpdateDebtor } from '../../hooks/debtors/useUpdateDebtor'
 import { useDeleteDebtor } from '../../hooks/debtors/useDeleteDebtor'
@@ -44,6 +47,9 @@ import { paymentTarget, type PaymentTarget } from '../../lib/paymentTarget'
 import type { ReceiptRequest } from '../../lib/receipt'
 import type { DebtType } from '../../types/debt'
 import { DebtSection } from './profile/DebtSection'
+import { OpenDebtSection } from './profile/OpenDebtSection'
+import { OpenDebtSheet, type OpenDebtTarget } from '../../components/shared/OpenDebtSheet'
+import { useSide } from '../../contexts/SideContext'
 import { DebtActionsSheet, DebtorActionsSheet, DebtorInfoSheet, DeleteDebtorSheet, DeleteDebtSheet, PayoffSheet, RecurrenceEndSheet } from './profile/ProfileSheets'
 
 type Tab = 'open' | 'paid' | 'pays'
@@ -74,6 +80,8 @@ function DebtorProfile({ id }: { id: string }) {
   const { showToast } = useToast()
   const { detail } = usePreferences()
   const today = localToday()
+  const { side, t } = useSide()
+  const debtorSide = side === 'in'
 
   const { data: debtor, isLoading, isError, error, refetch, isFetching } = useDebtor(id)
   const debtsQuery = useDebtsByDebtor(id)
@@ -102,6 +110,11 @@ function DebtorProfile({ id }: { id: string }) {
   const [remindId, setRemindId] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<ReceiptRequest | null>(null)
   const [batchOpen, setBatchOpen] = useState(false)
+  // "Pagar com Pix" (creditors) and the installments its "Já paguei" registers.
+  const [pixOpen, setPixOpen] = useState(false)
+  const [batchSelect, setBatchSelect] = useState<string[] | null>(null)
+  // Abater / Somar on a debt without a due date (item 76).
+  const [openAct, setOpenAct] = useState<OpenDebtTarget | null>(null)
   const [endFor, setEndFor] = useState<DebtWithInstallments | null>(null)
   const [paysOpen, setPaysOpen] = useState(false)
   const [statementOpen, setStatementOpen] = useState(false)
@@ -149,7 +162,7 @@ function DebtorProfile({ id }: { id: string }) {
   if (isError && !debtor && !notFound) {
     return (
       <main className="lt-page">
-        <h1 className="lt-h1" style={{ marginBottom: 16 }}>Devedor</h1>
+        <h1 className="lt-h1" style={{ marginBottom: 16 }}>{t('Devedor')}</h1>
         <ErrorState onRetry={() => void refetch()} retrying={isFetching} />
       </main>
     )
@@ -157,7 +170,7 @@ function DebtorProfile({ id }: { id: string }) {
   if (!debtor) {
     return (
       <main className="lt-page">
-        <EmptyState title="Devedor não encontrado" sub="Ele pode ter sido excluído." icon="users" action={<Button variant="secondary" onClick={() => navigate('/debtors')}>Ver devedores</Button>} />
+        <EmptyState title={t('Devedor não encontrado')} sub="Ele pode ter sido excluído." icon="users" action={<Button variant="secondary" onClick={() => navigate('/debtors')}>{t('Ver devedores')}</Button>} />
       </main>
     )
   }
@@ -176,14 +189,15 @@ function DebtorProfile({ id }: { id: string }) {
         : null
   // One line in the ⋯ menu; the tap (toast) and the delete sheet keep the full reason.
   const blockedShort = numbers.owed > 0 ? `Quite os ${fmtMoney(numbers.owed / 100)} antes` : blockedBy
-  const rel = getReliabilityOption(debtor.reliability)
+  const rel = debtorSide ? getReliabilityOption(debtor.reliability) : undefined
   // "Cobrar" only stops when there is nothing to charge. Without a phone (or with
   // one WhatsApp can't use) it still opens the sheet, which asks for the number
   // and saves it. The button stays tappable (aria-disabled, not disabled): a
   // disabled button swallows the tap and its title never shows on phones.
   const remindBlock = numbers.owed <= 0 ? { msg: `${first} não deve nada agora: não há o que cobrar.`, fix: null } : null
   const noPhone = !whatsappLink(debtor.phone)
-  const openTotal = open.reduce((n, d) => n + openInstallments(d).length, 0)
+  // Debts without a due date (item 76) are paid down on their own: not in "várias de uma vez".
+  const openTotal = open.reduce((n, d) => n + (d.openEnded ? 0 : openInstallments(d).length), 0)
 
   const fail = (fallback: string) => (e: unknown) => showToast(translateApiError(getApiError(e), fallback), { icon: 'alert' })
   const openPayment = (inst: Parameters<typeof paymentTarget>[0]) => setPayTarget(paymentTarget(inst))
@@ -194,6 +208,20 @@ function DebtorProfile({ id }: { id: string }) {
       else n.add(debtId)
       return n
     })
+
+  /** "Já paguei · registrar": one installment = its payment sheet; more = "várias de uma vez" with exactly those. */
+  const paidByPix = (o: PixOption) => {
+    setPixOpen(false)
+    if (o.ids.length === 1) {
+      for (const d of debts) {
+        const i = d.installments.find((x) => x.id === o.ids[0])
+        if (i) return openPayment(enrich(i, d, debtor))
+      }
+      return
+    }
+    setBatchSelect(o.ids)
+    setBatchOpen(true)
+  }
 
   const handleUpdate = (data: DebtorFormPayload) =>
     updateDebtor.mutate(data, {
@@ -210,7 +238,7 @@ function DebtorProfile({ id }: { id: string }) {
         showToast(`${first} ${gendered(first, 'excluíd')}`)
         navigate('/debtors')
       },
-      onError: fail('Erro ao excluir devedor.'),
+      onError: fail(t('Erro ao excluir devedor.')),
     })
 
   const handleSaveDebt = (data: { id: string; description: string | null; type: DebtType }) =>
@@ -310,14 +338,15 @@ function DebtorProfile({ id }: { id: string }) {
   const paymentsList = timeline.length ? (
           <ListGroup label="Pagamentos" style={{ marginTop: 12 }}>
             {timeline.map(({ payment, installment, debt, daysLate }) => {
-              const pos = installmentPosition(installment.number, debt.installments.length, debt.recurrence)
+              // Item 76: a debt without a due date has no installment to name, nor a due day to be late against.
+              const pos = debt.openEnded ? 'abatimento' : installmentPosition(installment.number, debt.installments.length, debt.recurrence)
               const spoken = pos.startsWith('↻') ? 'mensalidade' : pos.includes('/') ? `parcela ${pos.replace('/', ' de ')}` : pos
               return (
                 <PaymentRow
                   key={payment.id}
                   label={`Comprovante: ${debt.description || 'Dívida'}, ${spoken}, ${fmtMoney(payment.amount)} em ${fmtList(payment.paidAt)}`}
                   title={`${debt.description || 'Dívida'} · ${pos}`}
-                  sub={<>{fmtList(payment.paidAt)} · {daysLate > 0 ? <span style={{ color: 'var(--pending)' }}>{daysLate}d após o vencimento</span> : 'em dia'}</>}
+                  sub={<>{fmtList(payment.paidAt)} · {debt.openEnded ? 'sem vencimento' : daysLate > 0 ? <span style={{ color: 'var(--pending)' }}>{daysLate}d após o vencimento</span> : 'em dia'}</>}
                   amount={payment.amount}
                   onClick={() => setReceipt({ debtorId: debtor.id, paymentId: payment.id })}
                 />
@@ -331,13 +360,13 @@ function DebtorProfile({ id }: { id: string }) {
   const summary =
     numbers.owed === 0 ? (
       <span style={{ color: 'var(--paid)' }}>
-        <Icon name="check" size={16} strokeWidth={3} /> {debts.length ? `Tudo quitado · ${fmtMoney(numbers.received / 100)} recebidos` : 'Sem dívidas'}
+        <Icon name="check" size={16} strokeWidth={3} /> {debts.length ? <>Tudo quitado · <Amount value={numbers.received / 100} /> {t('recebidos')}</> : 'Sem dívidas'}
       </span>
     ) : (
       <>
-        Deve <b>{fmtMoney(numbers.owed / 100)}</b>
+        {t('Deve ')}<b><Amount value={numbers.owed / 100} /></b>
         {numbers.late > 0 ? (
-          <span style={{ color: 'var(--overdue)' }}> · {numbers.late >= numbers.owed ? 'tudo em atraso' : `${fmtMoney(numbers.late / 100)} em atraso`}</span>
+          <span style={{ color: 'var(--overdue)' }}> · {numbers.late >= numbers.owed ? 'tudo em atraso' : <><Amount value={numbers.late / 100} /> em atraso</>}</span>
         ) : numbers.next ? (
           <> · próxima {fmtList(numbers.next)}</>
         ) : null}
@@ -378,7 +407,7 @@ function DebtorProfile({ id }: { id: string }) {
       )}
 
       <div className="lt-prof-acts">
-        <button
+        {debtorSide && <button
           type="button"
           className="lt-btn-lg"
           data-variant="wa"
@@ -390,7 +419,20 @@ function DebtorProfile({ id }: { id: string }) {
           }}
         >
           <Icon name="whatsapp" size={16} /> Cobrar
-        </button>
+        </button>}
+        {!debtorSide && <button
+          type="button"
+          className="lt-btn-lg"
+          data-variant="primary"
+          aria-disabled={numbers.owed <= 0 || undefined}
+          title={numbers.owed <= 0 ? `Você não deve nada para ${first} agora.` : undefined}
+          onClick={() => {
+            if (numbers.owed > 0) return setPixOpen(true)
+            showToast(`Você não deve nada para ${first} agora.`, { icon: 'alert' })
+          }}
+        >
+          <Icon name="zap" size={16} /> Pagar com Pix
+        </button>}
         <button
           type="button"
           className="lt-btn-lg"
@@ -431,14 +473,24 @@ function DebtorProfile({ id }: { id: string }) {
           open.length ? (
             <div className="lt-dsecs">
               {openTotal > 1 && !archived && (
-                <button type="button" className="lt-batch-link" onClick={() => setBatchOpen(true)} aria-label={`Receber várias de uma vez, ${openTotal} parcelas em aberto`}>
+                <button type="button" className="lt-batch-link" onClick={() => setBatchOpen(true)} aria-label={`${t('Receber várias de uma vez')}, ${openTotal} parcelas em aberto`}>
                   <Icon name="layers" size={16} />
-                  <span className="lt-batch-link-t">Receber várias de uma vez</span>
+                  <span className="lt-batch-link-t">{t('Receber várias de uma vez')}</span>
                   <span className="lt-batch-link-n" title={`${openTotal} parcelas em aberto`}>{openTotal}</span>
                   <Icon name="chevronRight" size={16} />
                 </button>
               )}
-              {open.map((d) => (
+              {open.map((d) => d.openEnded ? (
+                <OpenDebtSection
+                  key={d.id}
+                  debt={d}
+                  today={today}
+                  readOnly={archived}
+                  onAct={(mode) => setOpenAct({ debt: d, mode })}
+                  onActions={() => setDebtActions(d)}
+                  highlight={flash === d.id}
+                />
+              ) : (
                 <DebtSection
                   key={d.id}
                   debt={d}
@@ -468,7 +520,7 @@ function DebtorProfile({ id }: { id: string }) {
             <EmptyState
               icon="wallet"
               title="Sem dívidas"
-              sub="Registre o que essa pessoa te deve."
+              sub={t('Registre o que essa pessoa te deve.')}
               action={!archived && <Button icon="plus" onClick={() => navigate(`/debts/new?debtorId=${debtor.id}`)}>Nova dívida</Button>}
             />
           )
@@ -484,11 +536,12 @@ function DebtorProfile({ id }: { id: string }) {
                     key={d.id}
                     id={`divida-${d.id}`}
                     className="lt-paid-debt"
-                    expanded={isOpen}
-                    onClick={() => toggle(d.id)}
-                    label={`${d.description || 'Dívida'}, quitada${on ? ` em ${fmtList(on)}` : ''}, ${fmtMoney(total)}. ${isOpen ? 'Recolher' : 'Ver parcelas'}`}
+                    expanded={d.openEnded ? undefined : isOpen}
+                    // Without a due date (item 76) there are no installments to show: the tap opens its actions.
+                    onClick={() => (d.openEnded ? setDebtActions(d) : toggle(d.id))}
+                    label={`${d.description || 'Dívida'}, ${d.openEnded ? 'sem vencimento, ' : ''}quitada${on ? ` em ${fmtList(on)}` : ''}, ${fmtMoney(total)}. ${d.openEnded ? 'Ações' : isOpen ? 'Recolher' : 'Ver parcelas'}`}
                     after={
-                      isOpen && (
+                      isOpen && !d.openEnded && (
                         <ListGroup label={`Parcelas de ${d.description || 'Dívida'}`}>
                           {[...d.installments].sort((a, b) => a.number - b.number).map((i) => (
                             <InstallmentLine key={i.id} inst={enrich(i, d, debtor)} today={today} onOpen={openPayment} inDebt showDate={false} onReceipt={(paymentId) => setReceipt({ debtorId: debtor.id, paymentId })} />
@@ -498,7 +551,7 @@ function DebtorProfile({ id }: { id: string }) {
                     }
                   >
                     <span className="lt-sr-debt" data-paid aria-hidden="true"><Icon name={DEBT_TYPE_META[d.type]?.icon ?? 'wallet'} size={16} /></span>
-                    <RowText title={d.description || 'Dívida'} sub={`${DEBT_TYPE_META[d.type]?.label} · ${d.installments.length}×${on ? ` · quitada em ${fmtList(on)}` : ''}`} />
+                    <RowText title={d.description || 'Dívida'} sub={`${d.openEnded ? 'Sem vencimento' : `${DEBT_TYPE_META[d.type]?.label} · ${d.installments.length}×`}${on ? ` · quitada em ${fmtList(on)}` : ''}`} />
                     <span aria-hidden="true"><Money value={total} size={14.5} color="var(--paid)" /></span>
                     <IconButton name="dots" size={16} label={`Ações da dívida ${d.description || 'Dívida'}`} onClick={() => setDebtActions(d)} style={{ position: 'relative', zIndex: 2, pointerEvents: 'auto' }} />
                   </ListRow>
@@ -594,7 +647,32 @@ function DebtorProfile({ id }: { id: string }) {
       </Modal>
 
       <PaymentSheet target={payTarget} onClose={() => setPayTarget(null)} />
-      <BatchSheet debtorId={batchOpen ? debtor.id : null} onClose={() => setBatchOpen(false)} />
+      <OpenDebtSheet target={openAct} creditor={debtor} onClose={() => setOpenAct(null)} />
+      <BatchSheet
+        debtorId={batchOpen ? debtor.id : null}
+        select={batchSelect}
+        onClose={() => {
+          setBatchOpen(false)
+          setBatchSelect(null)
+        }}
+      />
+      {!debtorSide && (
+        <PayPixSheet
+          open={pixOpen}
+          creditor={debtor}
+          debts={debts}
+          onClose={() => setPixOpen(false)}
+          onAddKey={() => {
+            setPixOpen(false)
+            setEditOpen(true)
+          }}
+          onPaid={paidByPix}
+          onPaidOpen={(d, cents) => {
+            setPixOpen(false)
+            setOpenAct({ debt: d, mode: 'pay', cents })
+          }}
+        />
+      )}
       <RemindSheet debtorId={remindId} onClose={() => setRemindId(null)} />
       <ReceiptSheet request={receipt} onClose={() => setReceipt(null)} />
       <StatementSheet debtorId={statementOpen ? debtor.id : null} onClose={() => setStatementOpen(false)} />

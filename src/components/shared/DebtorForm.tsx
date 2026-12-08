@@ -11,6 +11,8 @@ import { RELIABILITY_OPTIONS } from '../../constants/reliability'
 import { AvatarPicker } from './AvatarPicker'
 import type { Debtor, DebtorReliability } from '../../types/debtor'
 import type { AddressPayload } from '../../api/debtors.api'
+import type { PixKeyType } from '../../api/settings.api'
+import { checkPixKey, maskPixKey, PIX_CHECK_TEXT, PIX_TYPES } from '../../lib/pixKey'
 
 export interface DebtorFormPayload {
   id?: string
@@ -22,6 +24,9 @@ export interface DebtorFormPayload {
   avatarHue: number | null
   avatarEmoji: string | null
   address: AddressPayload | null
+  /** Only on the "Eu devo" side (a creditor's key, for "Pagar com Pix"); null clears it. */
+  pixKey?: string | null
+  pixKeyType?: PixKeyType | null
 }
 
 interface DebtorFormProps {
@@ -32,6 +37,8 @@ interface DebtorFormProps {
   loading?: boolean
   /** Name typed in a search ("Cadastrar 'nome'"), for a new debtor. */
   initialName?: string
+  /** Opens with the cursor in "Nome" (Devedores › Adicionar: the person came to type a name). */
+  autoFocusName?: boolean
 }
 
 const UF_OPTIONS = [
@@ -54,8 +61,10 @@ interface Values {
   neighborhood: string
   city: string
   state: string
+  pixType: PixKeyType
+  pixKey: string
 }
-type Errors = Partial<Record<'name' | 'phone' | 'email', string>>
+type Errors = Partial<Record<'name' | 'phone' | 'email' | 'pix', string>>
 /** hidden: only "Adicionar endereço"; cep: the CEP first; full: every field. */
 type AddressStep = 'hidden' | 'cep' | 'full'
 type CepStatus = 'idle' | 'loading' | 'found' | 'notfound'
@@ -79,7 +88,16 @@ function fromDebtor(d: Debtor | null | undefined, initialName: string): Values {
     neighborhood: a?.neighborhood ?? '',
     city: a?.city ?? '',
     state: a?.state ?? '',
+    pixType: d?.pixKeyType ?? 'CPF',
+    pixKey: d?.pixKey ? maskPixKey(d.pixKeyType ?? 'CPF', d.pixKey) : '',
   }
+}
+
+/** Empty is fine (the key is optional); anything typed must be a whole, valid key. */
+function pixProblem(type: PixKeyType, value: string): string | undefined {
+  const check = checkPixKey(type, value)
+  if (check === 'empty' || check === 'valid') return undefined
+  return check === 'invalid' ? PIX_CHECK_TEXT.invalid : 'Chave incompleta · complete ou apague'
 }
 
 const focusIn = (id: string) => {
@@ -98,10 +116,13 @@ const focusIn = (id: string) => {
  * rest and the cursor goes to Número), every field by hand when the CEP is
  * unknown or not found. Errors show on the field itself.
  */
-export function DebtorForm({ open, onClose, onSave, editing, loading, initialName = '' }: DebtorFormProps) {
+import { useSide } from '../../contexts/SideContext'
+
+export function DebtorForm({ open, onClose, onSave, editing, loading, initialName = '', autoFocusName }: DebtorFormProps) {
   const [v, setV] = useState<Values>(() => fromDebtor(editing, initialName))
   const [errors, setErrors] = useState<Errors>({})
   const [more, setMore] = useState(false)
+  const { side, t } = useSide()
   const [pickAvatar, setPickAvatar] = useState(false)
   const [addr, setAddr] = useState<AddressStep>('hidden')
   const [cep, setCep] = useState<CepStatus>('idle')
@@ -117,6 +138,8 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
     setMore(!!editing && (hasAddress || !!start.email || !!start.notes || !!start.reliability))
     setAddr(hasAddress ? 'full' : 'hidden')
     setCep('idle')
+    // After the dialog's own initial focus (it runs in the frame before this one).
+    if (autoFocusName) requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#df-name input')?.focus()))
   }, [open, editing]) // eslint-disable-line react-hooks/exhaustive-deps -- initialName is read when it opens
 
   const set = <K extends keyof Values>(k: K, value: Values[K]) => {
@@ -160,9 +183,10 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
       name: name ? undefined : 'Informe o nome',
       phone: phoneProblem(v.phone) ?? undefined,
       email: email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? 'E-mail inválido' : undefined,
+      pix: side === 'out' ? pixProblem(v.pixType, v.pixKey) : undefined,
     }
     setErrors(next)
-    const first = (['name', 'phone', 'email'] as const).find((k) => next[k])
+    const first = (['name', 'phone', 'pix', 'email'] as const).find((k) => next[k])
     if (first) {
       if (first === 'email') setMore(true)
       focusIn(`df-${first}`)
@@ -190,6 +214,8 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
       avatarHue: v.avatarHue,
       avatarEmoji: v.avatarEmoji,
       address,
+      // Sent only for creditors: the API refuses a key on a debtor.
+      ...(side === 'out' ? { pixKey: v.pixKey.trim() || null, pixKeyType: v.pixKey.trim() ? v.pixType : null } : {}),
     })
   }
 
@@ -197,17 +223,17 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
     <Modal
       open={open}
       onClose={onClose}
-      title={editing ? 'Editar cadastro' : 'Novo devedor'}
+      title={editing ? 'Editar cadastro' : t('Novo devedor')}
       footer={
         <button type="button" className="lt-btn-lg" data-variant="primary" onClick={save} disabled={loading}>
-          <Icon name="check" size={16} /> {loading ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar devedor'}
+          <Icon name="check" size={16} /> {loading ? 'Salvando…' : editing ? 'Salvar alterações' : t('Salvar devedor')}
         </button>
       }
     >
       <div className="lt-df">
         <div className="lt-df-av">
           <button type="button" className="lt-df-av-btn" aria-expanded={pickAvatar} aria-label="Trocar avatar" onClick={() => setPickAvatar((p) => !p)}>
-            <Avatar name={v.name.trim() || 'Novo devedor'} size={48} hue={v.avatarHue} emoji={v.avatarEmoji} />
+            <Avatar name={v.name.trim() || t('Novo devedor')} size={48} hue={v.avatarHue} emoji={v.avatarEmoji} />
           </button>
           <button type="button" className="lt-more-link" style={{ padding: 0 }} aria-expanded={pickAvatar} onClick={() => setPickAvatar((p) => !p)}>
             Trocar avatar
@@ -234,10 +260,15 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
             inputMode="tel"
             autoComplete="off"
             maxLength={20}
-            hint={errors.phone ? undefined : 'Para cobrar no WhatsApp'}
+            hint={errors.phone || side === 'out' ? undefined : 'Para cobrar no WhatsApp'}
             error={errors.phone}
           />
         </div>
+
+        {side === 'out' && <CreditorPixField type={v.pixType} value={v.pixKey} error={errors.pix} onChange={(pixType, pixKey) => {
+          setV((cur) => ({ ...cur, pixType, pixKey }))
+          if (errors.pix) setErrors((e) => ({ ...e, pix: undefined }))
+        }} />}
 
         <button type="button" className="lt-more-link lt-df-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
           {more ? 'Menos dados' : 'Mais dados'}
@@ -249,7 +280,7 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
             <div id="df-email">
               <Input label="E-mail" value={v.email} onChange={(x) => set('email', x)} placeholder="maria@email.com" type="email" maxLength={254} error={errors.email} />
             </div>
-            <div>
+            {side === 'in' && <div>
               <div className="lt-flabel" id="df-rel-l">Como costuma pagar</div>
               <div className="lt-df-chips" role="group" aria-labelledby="df-rel-l">
                 {RELIABILITY_OPTIONS.map((o) => (
@@ -265,7 +296,7 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
             <Input label="Anotação" value={v.notes} onChange={(x) => set('notes', x)} placeholder="Ex.: prefere ser lembrada de manhã" textarea rows={2} maxLength={500} />
 
             {addr === 'hidden' ? (
@@ -337,5 +368,46 @@ export function DebtorForm({ open, onClose, onSave, editing, loading, initialNam
         )}
       </div>
     </Modal>
+  )
+}
+
+/** A creditor's Pix key (item 75): the type picks the mask and keyboard, as in Configurações; the check shows live. */
+function CreditorPixField({ type, value, error, onChange }: { type: PixKeyType; value: string; error?: string; onChange: (type: PixKeyType, value: string) => void }) {
+  const pt = PIX_TYPES.find((x) => x.id === type)!
+  const check = checkPixKey(type, value)
+  return (
+    <div className="lt-df-pix">
+      <div className="lt-flabel" id="df-pix-l">Chave Pix <span className="lt-df-opt">opcional</span></div>
+      <div className="lt-df-chips" role="group" aria-label="Tipo de chave Pix">
+        {PIX_TYPES.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            className="lt-chip"
+            aria-pressed={type === x.id}
+            onClick={() => {
+              if (x.id === type) return
+              onChange(x.id, '')
+              focusIn('df-pix')
+            }}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div id="df-pix">
+        <Input
+          label={`Chave ${pt.label}`}
+          value={value}
+          onChange={(x) => onChange(type, maskPixKey(type, x))}
+          placeholder={pt.placeholder}
+          inputMode={pt.inputMode}
+          maxLength={pt.max}
+          autoComplete="off"
+          hint={error ? undefined : check === 'empty' ? 'Para pagar com Pix pelo app' : PIX_CHECK_TEXT[check]}
+          error={error}
+        />
+      </div>
+    </div>
   )
 }

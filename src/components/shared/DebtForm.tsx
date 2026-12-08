@@ -4,6 +4,7 @@ import { Input } from '../ui/Input'
 import { Icon } from '../ui/Icon'
 import type { DebtType } from '../../types/debt'
 import type { DebtWithInstallments } from '../../hooks/debts/useDebtsByDebtor'
+import { useSide } from '../../contexts/SideContext'
 
 const TYPES: { type: DebtType; label: string; icon: string }[] = [
   { type: 'CASH', label: 'Dinheiro', icon: 'banknote' },
@@ -32,6 +33,7 @@ interface DebtFormProps {
  * otherwise it explains what to do instead.
  */
 export function DebtForm({ open, onClose, editing, onSave, onDelete, loading }: DebtFormProps) {
+  const { t } = useSide()
   const [last, setLast] = useState(editing)
   const [description, setDescription] = useState(editing?.description ?? '')
   const [type, setType] = useState<DebtType>(editing?.type ?? 'PIX')
@@ -45,7 +47,8 @@ export function DebtForm({ open, onClose, editing, onSave, onDelete, loading }: 
 
   const paid = paymentsOf(d)
   const monthly = d.recurrence === 'MONTHLY'
-  const choices = paid > 0 ? TYPES.filter((t) => t.type === d.type) : monthly ? TYPES.filter((t) => A_VISTA.includes(t.type)) : TYPES
+  // Without a due date (item 76): only how the money came (Pix, Dinheiro, Cartão), never installments.
+  const choices = paid > 0 ? TYPES.filter((t) => t.type === d.type) : d.openEnded ? TYPES.filter((t) => t.type !== 'PIX_INSTALLMENT') : monthly ? TYPES.filter((t) => A_VISTA.includes(t.type)) : TYPES
   const unchanged = (description.trim() || null) === (d.description || null) && type === d.type
 
   return (
@@ -93,7 +96,7 @@ export function DebtForm({ open, onClose, editing, onSave, onDelete, loading }: 
             <>
               <div className="lt-de-danger-t">Não dá para excluir</div>
               <div className="lt-de-danger-s">
-                {paid === 1 ? 'Há 1 pagamento registrado.' : `Há ${paid} pagamentos registrados.`} Para tirar do caminho, use “Quitar” na dívida ou arquive o devedor depois de quitar.
+                {paid === 1 ? 'Há 1 pagamento registrado.' : `Há ${paid} pagamentos registrados.`} Para tirar do caminho, use “Quitar” na dívida ou arquive {t('o devedor')} depois de quitar.
               </div>
             </>
           ) : (

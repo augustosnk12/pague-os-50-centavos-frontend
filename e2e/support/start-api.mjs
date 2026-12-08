@@ -17,6 +17,8 @@ const env = {
   NODE_ENV: 'production',
   // The suite drives many requests from one IP; production keeps the default of 100/min.
   RATE_LIMIT_MAX: '10000',
+  // Item 77: the suite's admin (Administração → Chamados); see adminSession() in fixtures.ts.
+  ADMIN_EMAIL: 'admin@e2e.test',
 }
 
 execSync('npx prisma migrate reset --force --skip-seed', { cwd: API_DIR, env, stdio: 'inherit' })

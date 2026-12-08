@@ -146,6 +146,26 @@ const API_ERROR_MAP: Record<string, string> = {
   'Number of months must be at least 1': 'Informe pelo menos 1 mês.',
   'Choose either an end date or a number of months': 'Escolha uma data final ou um número de meses.',
   'Debtor with this name already exists': 'Já existe um devedor com este nome.',
+  // Item 75: until the R10 contract migration the API keeps one name per account across both sides.
+  // Chamados (item 77).
+  'Too many tickets today': 'Você já abriu 3 chamados hoje, o limite por dia. Amanhã você pode abrir outro; até lá, responda num chamado que já existe.',
+  'Too many replies today': 'Você já enviou 20 respostas hoje, o limite por dia. Amanhã você pode responder de novo.',
+  'Ticket not found': 'Chamado não encontrado.',
+  // Debts without a due date (item 76).
+  'Debts without a due date are only for creditors': 'Dívida sem vencimento é só para quem você deve (Eu devo).',
+  'A debt without a due date is PIX, CASH or CREDIT_CARD': 'Na dívida sem vencimento, escolha Pix, Dinheiro ou Cartão de crédito.',
+  'A debt without a due date has no installments': 'Dívida sem vencimento não tem parcelas nem repetição.',
+  'What was already paid must be less than the total': 'O já pago precisa ser menor que o total.',
+  'Only a debt without a due date can be added to': 'Só dá para somar numa dívida sem vencimento.',
+  'More than that was already paid': 'Não dá para desfazer: já foi pago mais do que o total sem esse valor.',
+  // Creditor's Pix key (item 75).
+  'Only creditors have a Pix key': 'Só quem você deve (Eu devo) tem chave Pix no cadastro.',
+  'Pix key type is required': 'Escolha o tipo da chave Pix.',
+  'Invalid CPF Pix key': 'CPF da chave Pix inválido.',
+  'Invalid CNPJ Pix key': 'CNPJ da chave Pix inválido.',
+  'Invalid phone Pix key': 'Celular da chave Pix inválido.',
+  'Invalid e-mail Pix key': 'E-mail da chave Pix inválido.',
+  'Invalid random Pix key': 'Chave Pix aleatória inválida.',
   'Debtor with this email already exists': 'Já existe um devedor com este e-mail.',
   'Name already in use by another debtor': 'Este nome já está em uso por outro devedor.',
   'Email already in use by another debtor': 'Este e-mail já está em uso por outro devedor.',
@@ -155,6 +175,14 @@ const API_ERROR_MAP: Record<string, string> = {
   'Installment is already paid': 'Esta parcela já foi paga.',
   'Payment not found': 'Pagamento não encontrado.',
   'Debt has payments and cannot be deleted': 'Esta dívida tem pagamentos registrados e não pode ser excluída.',
+  // Dividir uma conta (item 66)
+  'A split needs at least 2 people': 'Escolha ao menos 2 pessoas para dividir.',
+  'A split can have at most 20 people': 'Dá para dividir com até 20 pessoas.',
+  'Each person can appear only once': 'Cada pessoa só pode aparecer uma vez.',
+  'A part is too small for the number of installments': 'Uma das partes é pequena demais para o número de parcelas.',
+  'Only debtors can be in a split': 'Só devedores podem entrar na divisão.',
+  'Split not found': 'Essas dívidas já não existem.',
+  'Split has payments': 'Alguém da divisão já tem pagamento registrado. Exclua as dívidas uma a uma no perfil.',
   // Planos e Administração (melhorias 62/63)
   'Debtor limit reached': 'Você chegou ao limite de devedores.',
   'Debt limit reached': 'Você chegou ao limite de dívidas.',

@@ -6,6 +6,7 @@ import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
+import { Amount } from '../ui/Amount'
 import { IconButton } from '../ui/IconButton'
 import { Money } from '../ui/Money'
 import { Detail } from '../../contexts/PreferencesContext'
@@ -59,6 +60,8 @@ interface PaymentSheetProps {
  * payments itself and offers "Desfazer" in the toast for both, using the
  * existing endpoints (POST / DELETE /installments/:id/payments).
  */
+import { useSide } from '../../contexts/SideContext'
+
 export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
   const today = localToday()
   const { showToast } = useToast()
@@ -75,6 +78,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
   // The installment as the sheet knows it: replaced after a deletion.
   const [inst, setInst] = useState<Installment | null>(t?.installment ?? null)
   const [cents, setCents] = useState('')
+  const { side, t: w } = useSide()
   const [dateMode, setDateMode] = useState<DateMode>('today')
   const [otherDate, setOtherDate] = useState('')
   const [histOpen, setHistOpen] = useState(false)
@@ -128,7 +132,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
   }
   // WhatsApp reminder (S5): for an overdue installment. Without a phone the
   // reminder sheet asks for it (and saves it) instead of hiding the button.
-  const canRemind = overdue && !!debtorFull
+  const canRemind = side === 'in' && overdue && !!debtorFull
 
   const setAmount = (raw: string) => {
     const digits = parseCurrencyDigits(raw)
@@ -200,7 +204,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
         <button type="button" className="lt-hist-toggle" aria-expanded={histOpen} onClick={() => setHistOpen((o) => !o)}>
           <Icon name="clock" size={16} />
           <span style={{ flex: 1, textAlign: 'left' }}>
-            {payments.length} {payments.length === 1 ? 'pagamento anterior' : 'pagamentos anteriores'} · {fmtMoney(paidCents / 100)}
+            {payments.length} {payments.length === 1 ? 'pagamento anterior' : 'pagamentos anteriores'} · <Amount value={paidCents / 100} />
           </span>
           <Icon name="chevronDown" size={16} style={{ transform: histOpen ? 'rotate(180deg)' : 'none', transition: 'transform var(--dur) var(--ease-std)' }} />
         </button>
@@ -250,7 +254,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
             <h2 id={titleId} className="lt-pay-name">
               <span className="lt-sr-only">{readOnly ? 'Pagamentos da parcela de ' : 'Registrar pagamento de '}</span>
               {showLinks ? (
-                <Link to={`/debtors/${t.debtor.id}`} onClick={leave} className="lt-pay-link" title="Ver devedor">
+                <Link to={`/debtors/${t.debtor.id}`} onClick={leave} className="lt-pay-link" title={w('Ver devedor')}>
                   {name}
                   <Icon name="chevronRight" size={16} />
                 </Link>
@@ -301,7 +305,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
               <Icon name="check" size={20} strokeWidth={2.8} />
               <div>
                 <div style={{ fontWeight: 800 }}>Parcela quitada</div>
-                <div style={{ fontWeight: 700, fontSize: '0.75rem' }}>{fmtMoney(inst.amount)}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.75rem' }}><Amount value={inst.amount} /></div>
               </div>
             </div>
             {history}
@@ -316,7 +320,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
                   onChange={(e) => setAmount(e.target.value)}
                   inputMode="numeric"
                   placeholder="0,00"
-                  aria-label="Valor recebido"
+                  aria-label={w('Valor recebido')}
                   // As wide as its digits, so "R$" stays next to the amount.
                   style={{ width: amountWidth(formatCents(cents)) }}
                 />
@@ -324,11 +328,11 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
               {amount > 0 && !willPayOff ? (
                 <div className="lt-partial-note">
                   <Icon name="clock" size={16} />
-                  <span>Pagamento parcial · restam <b>{fmtMoney((left - amount) / 100)}</b></span>
+                  <span>Pagamento parcial · restam <b><Amount value={(left - amount) / 100} /></b></span>
                 </div>
               ) : paidCents > 0 ? (
                 <Detail>
-                  <div className="lt-paid-before">Já pago {fmtMoney(paidCents / 100)} de {fmtMoney(inst.amount)}</div>
+                  <div className="lt-paid-before">Já pago <Amount value={paidCents / 100} /> de <Amount value={inst.amount} /></div>
                 </Detail>
               ) : null}
             </div>
@@ -366,7 +370,7 @@ export function PaymentSheet({ target, onClose }: PaymentSheetProps) {
                   setBatchFrom(from)
                 }}
               >
-                <Icon name="layers" size={16} /> Pagou mais de uma parcela? Receber em lote
+                <Icon name="layers" size={16} /> {w('Pagou mais de uma parcela? Receber em lote')}
               </button>
             )}
             {history}
